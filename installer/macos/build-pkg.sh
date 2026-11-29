@@ -63,6 +63,9 @@ if [ -n "${PKG_SIGN_IDENTITY:-}" ]; then
   pkgutil --check-signature "$PKG"
   NOTARY=()
   if [ -n "${NOTARY_KEY_PATH:-}" ]; then
+    # values pasted into GitHub secrets often carry a stray space or line break
+    NOTARY_KEY_ID=$(printf '%s' "$NOTARY_KEY_ID" | tr -d '[:space:]')
+    NOTARY_ISSUER=$(printf '%s' "$NOTARY_ISSUER" | tr -d '[:space:]')
     NOTARY=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
   elif [ -n "${NOTARY_PROFILE:-}" ]; then
     NOTARY=(--keychain-profile "$NOTARY_PROFILE")
