@@ -59,11 +59,54 @@ jobs:
         with:
           name: bundle
           path: dist
+      # Signing and notarizing, when the repo has these secrets (otherwise the
+      # pkg is built unsigned, as before):
+      #   MAC_INSTALLER_P12      the "Developer ID Installer" certificate, exported as .p12, base64
+      #   MAC_INSTALLER_P12_PASSWORD
+      #   ASC_KEY_P8             an App Store Connect API key (.p8 file contents), base64
+      #   ASC_KEY_ID, ASC_ISSUER_ID
+      - name: Load the signing certificate
+        id: sign
+        env:
+          P12: ${{ secrets.MAC_INSTALLER_P12 }}
+          P12_PASSWORD: ${{ secrets.MAC_INSTALLER_P12_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$P12" ]; then
+            echo "::warning::No MAC_INSTALLER_P12 secret, so the pkg will be unsigned"
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PASS=$(openssl rand -hex 16)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/installer.p12"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          security import "$RUNNER_TEMP/installer.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/productbuild -T /usr/bin/pkgbuild
+          rm -f "$RUNNER_TEMP/installer.p12"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -v "$KC" | grep -o '"Developer ID Installer: [^"]*"' | head -1 | tr -d '"')
+          if [ -z "$ID" ]; then echo "::error::No Developer ID Installer identity in MAC_INSTALLER_P12"; exit 1; fi
+          echo "identity=$ID" >> "$GITHUB_OUTPUT"
+          echo "keychain=$KC" >> "$GITHUB_OUTPUT"
+          if [ -n "$ASC_KEY_P8" ]; then
+            echo "$ASC_KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+            echo "notary_key=$RUNNER_TEMP/notary.p8" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No ASC_KEY_P8 secret, so the pkg will be signed but not notarized"
+          fi
       - name: Build the installer
         env:
-          PKG_SIGN_IDENTITY: ${{ secrets.PKG_SIGN_IDENTITY }}
-          NOTARY_PROFILE: ${{ secrets.NOTARY_PROFILE }}
+          PKG_SIGN_IDENTITY: ${{ steps.sign.outputs.identity }}
+          NOTARY_KEY_PATH: ${{ steps.sign.outputs.notary_key }}
+          NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
         run: bash installer/macos/build-pkg.sh dist/family-dashboard-server-${{ needs.bundle.outputs.version }}.tar.gz "$NODE_MAJOR"
+      - name: Clean up the signing keychain
+        if: always() && steps.sign.outputs.keychain != ''
+        run: |
+          security delete-keychain "${{ steps.sign.outputs.keychain }}" || true
+          rm -f "$RUNNER_TEMP/notary.p8"
       - uses: actions/upload-artifact@v4
         with:
           name: pkg

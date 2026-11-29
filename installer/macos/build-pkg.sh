@@ -7,7 +7,10 @@
 # The pkg carries a universal (Intel + Apple silicon) copy of Node, so nothing
 # else needs installing. It is unsigned unless these are set:
 #   PKG_SIGN_IDENTITY   "Developer ID Installer: Your Name (TEAMID)"
+# and it is notarized (so it opens with no Gatekeeper warning) when either is set:
 #   NOTARY_PROFILE      a notarytool keychain profile (xcrun notarytool store-credentials)
+#   NOTARY_KEY_PATH + NOTARY_KEY_ID + NOTARY_ISSUER
+#                       an App Store Connect API key (.p8), as the release workflow uses
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
@@ -56,8 +59,25 @@ SIGN=()
 productbuild --distribution "$WORK/distribution.xml" --resources "$WORK/resources" \
   --package-path "$WORK" ${SIGN[@]+"${SIGN[@]}"} "$PKG"
 
-if [ -n "${PKG_SIGN_IDENTITY:-}" ] && [ -n "${NOTARY_PROFILE:-}" ]; then
-  xcrun notarytool submit "$PKG" --keychain-profile "$NOTARY_PROFILE" --wait
-  xcrun stapler staple "$PKG"
+if [ -n "${PKG_SIGN_IDENTITY:-}" ]; then
+  pkgutil --check-signature "$PKG"
+  NOTARY=()
+  if [ -n "${NOTARY_KEY_PATH:-}" ]; then
+    NOTARY=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
+  elif [ -n "${NOTARY_PROFILE:-}" ]; then
+    NOTARY=(--keychain-profile "$NOTARY_PROFILE")
+  fi
+  if [ ${#NOTARY[@]} -gt 0 ]; then
+    xcrun notarytool submit "$PKG" "${NOTARY[@]}" --wait --output-format json | tee "$WORK/notary.json"
+    STATUS=$(node -p "require('$WORK/notary.json').status")
+    if [ "$STATUS" != "Accepted" ]; then
+      # Apple's log says exactly which file it objected to
+      xcrun notarytool log "$(node -p "require('$WORK/notary.json').id")" "${NOTARY[@]}" || true
+      echo "::error::Notarization came back $STATUS"; exit 1
+    fi
+    xcrun stapler staple "$PKG"
+    xcrun stapler validate "$PKG"
+    spctl --assess --type install -vv "$PKG"
+  fi
 fi
 echo "$PKG"
