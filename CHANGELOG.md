@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.13.1
+
+- **The Mac installer is signed and notarized by Apple.** It opens with a normal double-click, without the "can't be verified" warning or a trip to Privacy & Security.
+
 ## 5.13.0
 
 - **Flights (optional).** Calendar events with a flight number are tracked on the TVs with the family's own FlightAware AeroAPI key: status, delays, terminals, gates, landing time, and the plane on the Travel map (live with an OpenSky API client, otherwise placed along its route). Family flights get a time to leave for the airport (drive plus a buffer) and alerts for delays, gate changes, takeoff and landing; pickups get a time to leave so you're there when they land; client flights (the work calendar, or "client" in the event) show their status without a time to leave or a chime. Checks stay within a monthly budget you set. Set it up under **Flights** on the setup page. The dashboard has a new `flights` list, and `/api/map/full?who=flight:<id>` draws a flight's map with its route.
