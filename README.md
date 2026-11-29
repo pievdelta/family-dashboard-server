@@ -9,9 +9,9 @@ project that belongs to you.
 
 1. Download **Family-Dashboard-Server-x.y.z.pkg** from the
    [latest release](../../releases/latest) and open it.
-   - The installer isn't signed with an Apple Developer ID yet, so macOS may say it
-     "can't be verified". Open **System Settings > Privacy & Security**, scroll down
-     and choose **Open Anyway**, or right-click the file and choose **Open**.
+   - From 5.13.1 the installer is signed and notarized by Apple, so it opens with a
+     normal double-click. (Older installers weren't: macOS called them "can't be
+     verified" and needed **Open Anyway** in **System Settings > Privacy & Security**.)
 2. When it finishes, your browser opens the setup page
    (`http://localhost:3000/setup`). It walks you through connecting Firebase and
    pairing phones.
