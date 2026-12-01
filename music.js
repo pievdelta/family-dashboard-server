@@ -260,7 +260,7 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
         if (!mkfifo(pipe)) throw new Error("couldn't make the audio pipe");
         if (!p.reader) { p.reader = openFifo(pipe); sources.spotify.attach(p.reader); }
         fs.writeFileSync(path.join(dir, 'config.yml'), spotifyConfig({ name: settings.name, pipe, apiPort }));
-        child = spawnImpl(bin, ['-config_dir', dir], { stdio: ['ignore', 'ignore', 'pipe'] });
+        child = spawnImpl(bin, ['--config_dir', dir], { stdio: ['ignore', 'ignore', 'pipe'] });
       } else {
         const metaPipe = path.join(workDir, 'airplay.meta');
         if (!mkfifo(metaPipe)) throw new Error("couldn't make the song-details pipe");

@@ -2,7 +2,10 @@
 // Stand-in for go-librespot in tests: reads its config, plays a 440 Hz tone into the
 // audio pipe in real time, and answers /status and the play/pause/skip calls.
 import fs from 'fs'; import http from 'http'; import path from 'path';
-const dir = process.argv[process.argv.indexOf('-config_dir') + 1];
+// like go-librespot 0.10.7+, which reads a single-dash -config_dir as "-c onfig_dir"
+if (process.argv.includes('-config_dir')) { console.error('invalid config override format: onfig_dir (expected field=value)'); process.exit(1); }
+const at = process.argv.indexOf('--config_dir');
+const dir = process.argv[at + 1];
 const cfg = fs.readFileSync(path.join(dir, 'config.yml'), 'utf8');
 const pipe = JSON.parse(/audio_output_pipe: (".*")/.exec(cfg)[1]);
 const port = Number(/  port: (\d+)/.exec(cfg)[1]);

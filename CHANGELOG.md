@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.14.1
+
+- **Fixed: Spotify with go-librespot 0.10.7 and newer.** It stopped at start with "invalid config override format: onfig_dir", because newer go-librespot reads `-config_dir` as `-c onfig_dir`. The server now passes `--config_dir`, which every version understands.
+
 ## 5.14.0
 
 - **The apps follow the server when its address changes.** When the router gives this computer a new address (after a restart, say), the server tells the phone and tablet app right away through Firebase, and app 2.10 switches to it by itself, with no pairing again. If an app can't get through at all, it looks for the server on the Wi-Fi and asks `GET /api/hello`, which answers with a hash of the family id, so an app only ever takes its own family's server. The Roku and the Android TV app already searched again on their own.
