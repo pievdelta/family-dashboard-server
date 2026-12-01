@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.14.3
+
+- **Fixed: music stopping on every TV while the phone kept playing.** When AirPlay sent audio ahead in a burst, the server paused reading it until its buffer drained, then took the pause for the music having stopped, so it never drained and never resumed. Only restarting the speaker (Save in Music on the setup page) brought it back. A source waiting on a full buffer now still counts as playing.
+
 ## 5.14.2
 
 - **Music reaches more TVs.** The music stream is now sent the way internet radio is (plain bytes, without HTTP "chunked" framing), which some TV players need, the Roku's among them.

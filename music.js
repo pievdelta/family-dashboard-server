@@ -113,7 +113,11 @@ export class PcmSource extends EventEmitter {
   }
 
   playing(t = this.now()) {
-    return this.lastDataAt > 0 && t - this.lastDataAt < QUIET_AFTER;
+    // Still playing while it has sent audio lately, or while it's only waiting because
+    // the buffer is full. Without the second part, a source that sent a burst ahead of
+    // time (AirPlay does) was paused, went "quiet", stopped being drained, and so was
+    // never resumed: the music stopped on every TV until the speaker restarted.
+    return (this.lastDataAt > 0 && t - this.lastDataAt < QUIET_AFTER) || (this.paused && this.bytes > 0);
   }
 
   /** Up to n bytes (a whole number of samples), or fewer when the buffer runs low. */

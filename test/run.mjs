@@ -358,6 +358,16 @@ await test('music: Spotify and AirPlay reach the TVs as one MP3 stream', async (
   s.stream = { pause: () => paused++, resume: () => {} };
   s.push(Buffer.alloc(7)); assert.equal(s.bytes, 4);
   s.push(Buffer.alloc(44100 * 4 * 2)); assert.equal(paused, 1);
+  // ...and a full, waiting source still counts as playing, so it keeps being drained and resumes
+  let t = 1000, resumed = 0;
+  const w = new PcmSource('w', () => t);
+  w.stream = { pause: () => {}, resume: () => resumed++ };
+  w.push(Buffer.alloc(44100 * 4 * 2));
+  t += 10000;
+  assert.equal(w.playing(), true, 'a source waiting on a full buffer is still playing');
+  while (w.bytes > 44100 * 4 * 0.5) w.take(4410 * 4);
+  assert.equal(resumed, 1, 'it resumes once drained');
+  assert.equal(w.playing(), false, 'and only counts as stopped once it really goes quiet');
 
   // the real thing, with stand-ins for the two programs
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-music-'));
