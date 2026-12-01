@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.14.0
+
+- **The apps follow the server when its address changes.** When the router gives this computer a new address (after a restart, say), the server tells the phone and tablet app right away through Firebase, and app 2.10 switches to it by itself, with no pairing again. If an app can't get through at all, it looks for the server on the Wi-Fi and asks `GET /api/hello`, which answers with a hash of the family id, so an app only ever takes its own family's server. The Roku and the Android TV app already searched again on their own.
+- The setup page shows this computer's address and explains how to reserve it in the router (DHCP reservation), which keeps a TV page bookmarked in a TV's web browser working too.
+
 ## 5.13.1
 
 - **The Mac installer is signed and notarized by Apple.** It opens with a normal double-click, without the "can't be verified" warning or a trip to Privacy & Security.

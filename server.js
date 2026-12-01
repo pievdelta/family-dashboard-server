@@ -6,6 +6,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import dotenv from 'dotenv';
 import fs from 'fs';
+import os from 'os';
+import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { buildTaskEvents, tidyOldData } from './tasks.js';
@@ -1586,6 +1588,16 @@ app.post('/api/music/control', homeOnly, express.json({ limit: '2kb' }), async (
 });
 app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').sendFile(path.join(WEB_DIR, 'manifest.webmanifest')));
 
+// "Is this my family's server?" Apps look for their server on the Wi-Fi when its
+// address changes and ask each candidate this. It answers with a hash of the
+// family id, so it says nothing to anyone who doesn't already know the id.
+function familyTag(id) {
+  return id ? crypto.createHash('sha256').update(`family-dashboard:${id}`).digest('hex').slice(0, 16) : null;
+}
+app.get('/api/hello', (req, res) => {
+  res.json({ app: 'family-dashboard', version: SERVER_VERSION, family: familyTag(householdId) });
+});
+
 app.get('/api/dashboard', (req, res) => {
   try {
     const hostHeader = req.headers.host || `localhost:${PORT}`;
@@ -2022,6 +2034,9 @@ function healthReport() {
   return {
     version: SERVER_VERSION,
     seenAt: Date.now(),
+    // where the server is on the home network right now; the app follows it when it changes
+    address: lanAddress(PORT),
+    computer: os.hostname().replace(/\.local$/i, ''),
     calendar: {
       ok: calendarHealth.configured ? calendarHealth.ok : null,
       events: calendarHealth.events,
@@ -2098,6 +2113,16 @@ function startHealthReports(root) {
     .catch(e => console.error(`[Health] Couldn't report to the app: ${e.message}`));
   setTimeout(send, 45000);              // after the calendar and bus have had a chance to load
   setInterval(send, 5 * 60 * 1000).unref?.();
+  // The router can hand this computer a new address (after a restart, say). Tell the
+  // apps right away instead of at the next report, so they follow it.
+  let lastAddress = lanAddress(PORT);
+  setInterval(() => {
+    const now = lanAddress(PORT);
+    if (now === lastAddress) return;
+    console.log(`[Network] This computer's address changed from ${lastAddress} to ${now}. Telling the apps.`);
+    lastAddress = now;
+    send();
+  }, 30 * 1000).unref?.();
 }
 startFamilyCloud();
 updater.start();

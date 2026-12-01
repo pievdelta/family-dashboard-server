@@ -228,6 +228,10 @@ await test('server starts and answers', async () => {
     const setup = await (await fetch(`${base}/setup`)).text();
     assert.match(setup, /Family Dashboard setup/);
     assert.match(setup, /Updates/);
+    assert.match(setup, /Address reservation/, 'setup page explains keeping the address');
+    const hello = await (await fetch(`${base}/api/hello`)).json();
+    assert.equal(hello.app, 'family-dashboard');
+    assert.match(hello.family || '', /^[0-9a-f]{16}$/, 'hello answers with a family tag, not the id');
     const page = await (await fetch(`${base}/`)).text();
     assert.match(page, /web\/app\.js/, 'web dashboard page is served');
     assert.equal((await fetch(`${base}/web/app.js`)).status, 200);
