@@ -177,6 +177,18 @@ export function spotifyStatus(j) {
   };
 }
 
+/** "Roku", "TV browser" and so on, from a player's User-Agent, for the setup page. */
+export function tvKind(ua) {
+  const s = String(ua || '');
+  if (/roku/i.test(s)) return 'Roku';
+  if (/web0s|webos/i.test(s)) return 'LG TV';
+  if (/tizen/i.test(s)) return 'Samsung TV';
+  if (/android/i.test(s) && /tv|aft|bravia|shield/i.test(s)) return 'Android TV';
+  if (/curl|wget/i.test(s)) return 'A test';
+  if (/mozilla/i.test(s)) return 'A browser';
+  return 'A player';
+}
+
 /** The config go-librespot reads (YAML; strings are JSON-quoted, which YAML accepts). */
 export function spotifyConfig({ name, pipe, apiPort }) {
   return [
@@ -210,6 +222,7 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
   const addonsDir = path.join(dataDir, 'addons');
   const sources = { spotify: new PcmSource('spotify', now), airplay: new PcmSource('airplay', now) };
   const procs = {};          // id -> { child, restarts, timer, problem, lastErr }
+  const listenerLog = [];    // the last TVs to connect to the stream: { who, agent, since, until }
   const meta = {
     spotify: { title: '', artist: '', album: '', art: '', playing: false },
     airplay: { title: '', artist: '', album: '', art: '', playing: false, picture: null, pictureType: 'image/jpeg' }
@@ -281,7 +294,16 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
     p.problem = null;
     p.startedAt = now();
     child.stderr?.setEncoding('utf8');
-    child.stderr?.on('data', (t) => { p.lastErr = (p.lastErr + t).split('\n').slice(-6).join('\n').slice(-800); });
+    child.stderr?.on('data', (t) => {
+      p.lastErr = (p.lastErr + t).split('\n').slice(-6).join('\n').slice(-800);
+      // Spotify said no to the song itself: go-librespot is connected and signed in, but
+      // Spotify won't hand it the song's key, so every track is skipped. That's on
+      // Spotify's side for this account, not something to fix here.
+      if (id === 'spotify' && /failed retrieving (audio|aes) key/i.test(t)) {
+        if (!p.refusedAt) say('Spotify refused to play songs on this speaker (it wouldn\'t send the audio key). AirPlay from the Spotify app still works.');
+        p.refusedAt = now();
+      }
+    });
     child.on('error', (e) => { p.problem = e.message; });
     child.on('exit', (code, signal) => {
       // an older copy finishing after a restart: not news
@@ -466,10 +488,12 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
           installed: Boolean(program(id)),
           running: Boolean(p.child),
           problem: p.problem || null,
-          playing: sources[id].playing()
+          playing: sources[id].playing(),
+          // Spotify refused songs (audio key) in the last 10 minutes
+          refused: Boolean(p.refusedAt && now() - p.refusedAt < 10 * 60000)
         };
       }
-      return { supported, enabled: settings.enabled, name: settings.name, listeners: clients.size, sources: out };
+      return { supported, enabled: settings.enabled, name: settings.name, listeners: clients.size, sources: out, tvs: listenerLog.slice(-8).reverse() };
     },
 
     /** What the TVs need: null when music is off. */
@@ -495,10 +519,14 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
     /** GET /api/music/stream.mp3: an endless MP3 stream. */
     stream(req, res) {
       if (!supported || !settings.enabled) return res.status(404).json({ error: 'Music is off on this server.' });
+      // Sent the way internet radio is: plain bytes until the connection closes, with no
+      // "chunked" framing, which some TV players (the Roku's among them) don't take for audio.
+      res.useChunkedEncodingByDefault = false;
+      res.shouldKeepAlive = false;
       res.writeHead(200, {
         'Content-Type': 'audio/mpeg',
         'Cache-Control': 'no-store',
-        'Connection': 'keep-alive',
+        'Connection': 'close',
         'Access-Control-Allow-Origin': '*',
         'icy-name': settings.name
       });
@@ -506,8 +534,22 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
       for (const f of recent) res.write(f);
       clients.add(res);
       wake();
-      const bye = () => clients.delete(res);
-      req.on('close', bye);
+      // which TVs listen, for the setup page and the log
+      let who = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+      if (who === '::1' || who.startsWith('127.')) who = 'this computer';
+      const entry = { who, agent: tvKind(req.headers['user-agent']), since: now(), until: null };
+      listenerLog.push(entry);
+      if (listenerLog.length > 30) listenerLog.shift();
+      say(`${entry.agent} at ${who} started listening.`);
+      let gone = false;
+      const bye = () => {
+        if (gone) return;
+        gone = true;
+        clients.delete(res);
+        entry.until = now();
+        say(`${entry.agent} at ${who} stopped listening after ${Math.round((entry.until - entry.since) / 1000)} s.`);
+      };
+      res.on('close', bye);
       res.on('error', bye);
     },
 

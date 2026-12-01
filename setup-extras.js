@@ -269,6 +269,7 @@ export function setupExtras(app, { updater, dataDir = process.cwd(), requestRest
       if (!x.installed) state = `<b style="color:var(--orange)">Not installed.</b> On a Mac, open Terminal and run <code>${esc(src.brew)}</code> (needs <a href="https://brew.sh" target="_blank">Homebrew</a>), then press Save here.`;
       else if (!x.wanted) state = 'Installed, turned off.';
       else if (x.playing) state = '<b style="color:var(--green)">Playing now.</b>';
+      else if (x.refused) state = `<b style="color:var(--orange)">Spotify refused to play the songs.</b> The speaker connects and signs in, but Spotify won't send it the songs (in go-librespot's log: "failed retrieving audio key"). That's Spotify blocking go-librespot for this account, not your setup, and Premium doesn't always get around it. Instead, play from the Spotify app over <b>AirPlay</b> (iPhone or Mac), or try again after a go-librespot update (<code>brew upgrade go-librespot</code>).`;
       else if (x.running) state = id === 'spotify' ? `Ready: in the Spotify app, tap the speaker icon and pick <b>${esc(st.name)}</b>. Needs Spotify Premium.` : `Ready: in Control Center or a music app, tap AirPlay and pick <b>${esc(st.name)}</b>.`;
       else if (x.problem) state = `<b style="color:var(--orange)">${esc(x.problem)}</b>`;
       else state = 'Starting...';
@@ -280,7 +281,10 @@ export function setupExtras(app, { updater, dataDir = process.cwd(), requestRest
       <p class="muted small">The name phones show for this speaker.</p>
       <ul class="devices">${line('spotify')}${line('airplay')}</ul></form>`;
     if (st.enabled) {
-      body += `<p class="muted small">${st.listeners ? `${st.listeners} TV${st.listeners === 1 ? '' : 's'} listening now.` : 'No TV is listening right now.'} TVs run a couple of seconds behind the phone.</p>
+      const ago = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
+      const tvs = (st.tvs || []).map(t => `<li><span>${esc(t.agent)} at <code>${esc(t.who)}</code></span><small>${t.until ? `listened ${Math.max(1, Math.round((t.until - t.since) / 1000))} s, ${ago(t.until)}` : `<b style="color:var(--green)">listening</b> since ${ago(t.since)}`}</small></li>`).join('');
+      body += `<p class="muted small">${st.listeners ? `${st.listeners} TV${st.listeners === 1 ? '' : 's'} listening now.` : 'No TV is listening right now.'} TVs run a couple of seconds behind the phone. A TV starts listening when something plays and its layout has <b>Plays music</b> on; a TV's web browser may need OK pressed once first.</p>
+        ${tvs ? `<p class="small"><b>TVs that connected lately</b></p><ul class="devices">${tvs}</ul>` : ''}
         <form method="post" action="/setup/music" class="inline"><input type="hidden" name="off" value="1"><button class="quiet">Turn music off</button></form>`;
     }
     body += '<p class="muted small">go-librespot and shairport-sync are free, open-source programs made by other people; Spotify and Apple don\'t make or support them. Use them with your own accounts, under your music service\'s terms. Neither is part of Family Dashboard, and no music passes through anyone but your own computer and TVs.</p>';

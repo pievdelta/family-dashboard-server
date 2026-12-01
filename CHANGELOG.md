@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.14.2
+
+- **Music reaches more TVs.** The music stream is now sent the way internet radio is (plain bytes, without HTTP "chunked" framing), which some TV players need, the Roku's among them.
+- **See which TVs are listening.** The Music section of the setup page lists the TVs that connected lately (Roku, LG, Samsung, browser), their address and for how long, and the log notes each one.
+- **Spotify that won't play.** When Spotify refuses the songs ("failed retrieving audio key"), the setup page says so plainly and suggests AirPlay from the Spotify app. That refusal is on Spotify's side for the account, not the setup.
+- The TV page says "Press OK to hear it on this TV" when the TV's browser won't start the music by itself.
+
 ## 5.14.1
 
 - **Fixed: Spotify with go-librespot 0.10.7 and newer.** It stopped at start with "invalid config override format: onfig_dir", because newer go-librespot reads `-config_dir` as `-c onfig_dir`. The server now passes `--config_dir`, which every version understands.

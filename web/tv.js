@@ -754,7 +754,7 @@
     audio.src = nowPlaying.stream + '?t=' + Date.now();
     musicOn = true; musicBlocked = false;
     var p = audio.play();
-    if (p && p.catch) p.catch(function () { musicOn = false; musicBlocked = true; renderFoot(); }); // the TV wants a key press first
+    if (p && p.catch) p.catch(function () { musicOn = false; musicBlocked = true; renderFoot(); toast('Music is playing. Press OK to hear it on this TV.'); }); // the TV wants a key press first
   }
   function stopMusic() {
     musicOn = false; musicBlocked = false; quietSince = 0;
