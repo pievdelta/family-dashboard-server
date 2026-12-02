@@ -239,6 +239,51 @@ await test('server starts and answers', async () => {
     assert.equal(peek.selectedWxLoc, 'grandma', 'web can look at another city');
     const after = await (await fetch(`${base}/api/dashboard`)).json();
     assert.notEqual(after.selectedWxLoc, 'grandma', 'looking from the web does not change the TV');
+    // routines and person views (5.16)
+    const dbFile = path.join(data, 'db.json');
+    const put = (docs) => { const j = JSON.parse(fs.readFileSync(dbFile, 'utf8')); Object.assign(j, docs); fs.writeFileSync(dbFile, JSON.stringify(j)); };
+    const seed = {
+      'households/test-family': { name: 'Test', requireApproval: true },
+      'households/test-family/users/kid1': { name: 'Maya', role: 'CHILD' },
+      'households/test-family/users/mom': { name: 'Dana', role: 'PARENT' },
+      'households/test-family/chores/brush': { title: 'Brush teeth', repeat: 'DAILY', assignedTo: 'kid1', timeOfDay: '07:00', amount: 0, status: 'AVAILABLE' },
+      'households/test-family/chores/dishes': { title: 'Dishes', repeat: 'DAILY', assignedTo: 'kid1', timeOfDay: '19:00', amount: 5, rewardType: 'POINTS', status: 'AVAILABLE' }
+    };
+    put(seed);
+    let kidDash;
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 300));
+      kidDash = await (await fetch(`${base}/api/dashboard?who=maya&tv=testtv01&tvKind=roku`)).json();
+      if (kidDash.routines?.length) break;
+      // the server may have saved over our edit just then: put it back
+      if (i % 5 === 4) put(seed);
+    }
+    assert.equal(kidDash.routines.length, 1, 'Maya has a routine');
+    assert.ok(kidDash.layout.cards.includes('routine'), 'a kid gets the Kids view');
+    assert.equal(kidDash.layout.person.memberId, 'maya');
+    const momDash = await (await fetch(`${base}/api/dashboard?who=dana&tv=testtv01&tvKind=roku`)).json();
+    assert.ok(!momDash.layout.cards.includes('chores') && momDash.layout.cards.includes('todos'), 'a grown-up gets to-dos, not chores');
+    assert.equal(momDash.routines.length, 0);
+    const post = (u, body) => fetch(`${base}${u}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+    const done = await post('/api/chores/brush/done', { memberId: 'maya' });
+    assert.equal(done.state, 'done', 'a step worth nothing is done right away');
+    assert.equal(done.streak, 1);
+    assert.equal((await post('/api/chores/dishes/done', { memberId: 'maya' })).state, 'waiting', 'a paid chore waits for a parent');
+    let saved = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+    assert.ok(!Object.entries(saved).some(([k, v]) => k.includes('/ledger/') && v.choreId === 'brush'), 'nothing earned, nothing in the ledger');
+    assert.ok((await post('/api/chores/brush/undo', { memberId: 'maya' })).ok, 'a mistaken tap can be undone');
+    saved = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+    assert.equal(saved['households/test-family/chores/brush'].lastCompletedAt, null);
+    let off;
+    for (let i = 0; i < 30; i++) {
+      if (i % 5 === 0) put({ 'households/test-family': { name: 'Test', requireApproval: true, choresEnabled: false } });
+      await new Promise(r => setTimeout(r, 300));
+      off = await (await fetch(`${base}/api/dashboard?tv=testtv01&tvKind=roku`)).json();
+      if (off.choresEnabled === false) break;
+    }
+    assert.equal(off.choresEnabled, false, 'chores can be turned off');
+    assert.ok(!off.layout.cards.includes('chores') && off.chores.length === 0);
+    assert.match(await (await fetch(`${base}/setup`)).text(), /Turn chores on/);
     const map = await fetch(`${base}/api/map/full`);
     assert.equal(map.status, 200);
     const mapJson = await map.json();
@@ -247,6 +292,40 @@ await test('server starts and answers', async () => {
     child.kill();
     fs.rmSync(data, { recursive: true, force: true });
   }
+});
+
+await test('routines: daily chores grouped by time, with streaks', async () => {
+  const { routinePart, nextStreak, liveStreak, buildRoutines, needsApproval } = await import('../routines.js');
+  assert.equal(routinePart('07:15'), 'morning');
+  assert.equal(routinePart('12:30'), 'today');
+  assert.equal(routinePart('19:00'), 'evening');
+  assert.equal(routinePart(null), 'today');
+  const isoOf = (d) => d.toISOString().slice(0, 10);
+  const at = (iso) => Date.parse(`${iso}T15:00:00Z`);
+  // Tue Dec 1 2026; done Monday -> the run goes on
+  assert.equal(nextStreak({ repeat: 'DAILY', streak: 4, lastCompletedAt: at('2026-11-30') }, '2026-12-01', isoOf), 5);
+  assert.equal(nextStreak({ repeat: 'DAILY', streak: 4, lastCompletedAt: at('2026-11-28') }, '2026-12-01', isoOf), 1);
+  // school days only: Friday to Monday keeps the run
+  assert.equal(nextStreak({ repeat: 'DAILY', days: [1, 2, 3, 4, 5], streak: 3, lastCompletedAt: at('2026-11-27') }, '2026-11-30', isoOf), 4);
+  assert.equal(liveStreak({ repeat: 'DAILY', streak: 3, lastCompletedAt: at('2026-11-25') }, '2026-12-01', isoOf), 0);
+  assert.equal(needsApproval({ amount: 0 }, true), false, 'a step worth nothing needs no OK');
+  assert.equal(needsApproval({ amount: 5 }, true), true);
+  const chores = [
+    { id: 'a', title: 'Brush teeth', repeat: 'DAILY', assignedTo: 'u1', timeOfDay: '07:00', streak: 2, lastCompletedAt: at('2026-12-01') },
+    { id: 'b', title: 'Make bed', repeat: 'DAILY', assignedTo: 'u1', timeOfDay: '07:10', streak: 5, lastCompletedAt: at('2026-11-30') },
+    { id: 'c', title: 'Read', repeat: 'DAILY', assignedTo: 'u1', timeOfDay: '07:20', optional: true },
+    { id: 'd', title: 'Pajamas', repeat: 'DAILY', assignedTo: 'u1', timeOfDay: '19:30' },
+    { id: 'e', title: 'Trash', repeat: 'WEEKLY', assignedTo: 'u1', timeOfDay: '18:00' },
+    { id: 'f', title: 'Weekend only', repeat: 'DAILY', assignedTo: 'u1', days: [0, 6], timeOfDay: '08:00' }
+  ];
+  const r = buildRoutines({ chores, kids: [{ userId: 'u1', memberId: 'maya', name: 'Maya' }], now: new Date(at('2026-12-01')), isoOf, nowMinutes: 8 * 60 });
+  assert.equal(r.length, 1);
+  const morning = r[0].parts.find(p => p.id === 'morning');
+  assert.deepEqual(morning.items.map(i => i.id), ['a', 'b', 'c'], 'weekly and off-day chores stay out');
+  assert.equal(morning.total, 2, 'optional steps do not count');
+  assert.equal(morning.done, 1);
+  assert.equal(morning.streak, 2);
+  assert.equal(r[0].current, 'morning');
 });
 
 await test('flights: found on the calendar, tracked within budget, with leave-by times and alerts', async () => {

@@ -8,6 +8,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import QRCode from 'qrcode';
+import { card, appsCard, SETUP_CSS, SETUP_JS } from './setup-ui.js';
 import express from 'express';
 
 const APP_CONFIG_FILE = './firebase-app.json';
@@ -323,7 +324,8 @@ export function setupPairing(app, ctx) {
       qr = await QRCode.toDataURL(link, { margin: 1, width: 280 });
     }
     const extras = ctx.extras ? await ctx.extras(req) : [];
-    res.type('html').send(setupPage({ ...ctx, state, devices, pairing: p, qr, serverUrl, ready: ready(), extras }));
+    const apps = await appsCard(serverUrl);
+    res.type('html').send(setupPage({ ...ctx, state, devices, pairing: p, qr, serverUrl, ready: ready(), extras, apps }));
   });
 
   app.post('/setup/code', homeOnly, (req, res) => { newCode(); res.redirect('/setup#pair'); });
@@ -391,13 +393,13 @@ const express_text_guard = express.urlencoded({ extended: false, limit: '200kb' 
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function step(id, ok, title, body) {
-  const mark = ok === true ? '<span class="ok">&#10003;</span>' : ok === false ? '<span class="todo">!</span>' : '<span class="wait">&#8230;</span>';
-  return `<section id="${id}" class="${ok === true ? 'done' : ''}"><h2>${mark} ${title}</h2>${body}</section>`;
+function step(id, ok, title, body, opts) {
+  return card(id, ok, title, body, opts);
 }
 
-function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, householdId, appPackage, version, db, rulesSource, extras = [] }) {
+function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, householdId, appPackage, version, db, rulesSource, extras = [], apps = '' }) {
   const fb = (p) => `https://console.firebase.google.com/project/${esc(projectId)}/${p}`;
+  // the first-time steps: shown up top while any needs doing, folded into one line once all are done
   const parts = [];
 
   if (!db) {
@@ -431,11 +433,11 @@ function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, h
       ? `<p>Found for <code>${esc(state.appConfig.packageName || appPackage)}</code>.</p>`
       : `<p>${state.appConfigError ? `The server couldn't get these itself (${esc(state.appConfigError)}).` : 'Looking...'}</p>
          <p>In <a href="${fb('settings/general')}" target="_blank">Project settings</a>, add an <b>Android</b> app with the package name <code>${esc(appPackage)}</code> (skip the other steps), download its <code>google-services.json</code>, and paste the file's contents here:</p>
-         <form method="post" action="/setup/app-config"><textarea name="googleServices" rows="6" placeholder='{ "project_info": ...'></textarea><button>Save</button></form>`)
+         <form method="post" action="/setup/app-config"><textarea name="googleServices" rows="6" placeholder='{ "project_info": ...'></textarea><button>Save</button></form>`
       + (state.appConfig ? (state.iosConfig
-        ? '<p class="muted small">iPhones and iPads: ready.</p>'
+        ? '<p class="muted small">Android and iPhone/iPad details both found.</p>'
         : `<p class="small"><b>iPhones and iPads:</b> ${state.iosConfigError ? `the server couldn't set this up itself (${esc(state.iosConfigError)}).` : 'not set up yet.'} In <a href="${fb('settings/general')}" target="_blank">Project settings</a>, add an <b>iOS</b> app with the bundle ID <code>${esc(appPackage)}</code> (skip the other steps), download its <code>GoogleService-Info.plist</code>, open it in a text editor and paste it here:</p>
-         <form method="post" action="/setup/ios-config"><textarea name="plist" rows="6" placeholder='<?xml version="1.0"...'></textarea><button>Save</button></form>`) : ''));
+         <form method="post" action="/setup/ios-config"><textarea name="plist" rows="6" placeholder='<?xml version="1.0"...'></textarea><button>Save</button></form>`) : '')));
     parts.push(step('rules', state.rulesOk, 'Security rules', state.rulesOk
       ? '<p>Published. Only devices paired with this server can open your family\'s data.</p>'
       : `<p>${state.rulesError ? `Publishing failed: ${esc(state.rulesError)}` : 'Not published yet, so your family\'s data isn\'t locked down.'}</p>
@@ -444,25 +446,40 @@ function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, h
          <details><summary>Or paste them yourself</summary><p>Firebase console &gt; Firestore Database &gt; Rules:</p><pre>${esc(rulesSource)}</pre></details>`));
   }
 
+  const setupSteps = parts.splice(0);
+  const setupDone = Boolean(db) && setupSteps.every(x => !x.includes('class="card attention'));
+  const top = [];
   if (ready) {
-    parts.push(step('pair', devices.length > 0 ? true : null, 'Pair a phone or tablet', pairing
+    top.push(step('pair', null, 'Pair a phone or tablet', pairing
       ? `<div class="pair"><img src="${qr}" alt="Pairing QR code"><div><p>In the app, choose <b>Connect to your family dashboard</b> and scan this code, or type:</p>
          <p class="code">${pairing.code.slice(0, 3)} ${pairing.code.slice(3)}</p>
          <p>Server: <code>${esc(serverUrl)}</code></p><p class="muted">Works once, for the next ${Math.max(1, Math.round((pairing.expiresAt - Date.now()) / 60000))} minutes. The phone must be on this Wi-Fi.</p></div></div>
          <form method="post" action="/setup/code"><button>Show a new code</button></form>`
-      : `<p>Each phone or tablet pairs once, on your home Wi-Fi. After that it works anywhere.</p><form method="post" action="/setup/code"><button>Show a pairing code</button></form>`));
+      : `<p>Each phone or tablet pairs once, on your home Wi-Fi. After that it works anywhere. Get the app first (below), then show a code here and scan it from the app.</p><form method="post" action="/setup/code"><button>Show a pairing code</button></form>`,
+      { open: true, note: devices.length ? `${devices.length} paired` : 'Start here' }));
+  }
+  top.push(apps);
+  if (ready) {
     parts.push(step('devices', devices.length ? true : null, `Paired devices (${devices.length})`, devices.length
       ? `<ul class="devices">${devices.sort((a, b) => (b.pairedAt || 0) - (a.pairedAt || 0)).map(d => `<li><span>${esc(d.name)} <small>${esc(d.kind)}, paired ${new Date(d.pairedAt || 0).toLocaleDateString()}</small></span>
           <form method="post" action="/setup/devices/${esc(d.id)}/remove"><button class="quiet">Remove</button></form></li>`).join('')}</ul>`
-      : '<p class="muted">None yet.</p>'));
+      : '<p class="muted">None yet.</p>', { note: devices.length ? `${devices.length} paired` : 'None yet' }));
   }
 
   const banner = extras.filter(x => x.startsWith('<p class="running"') || x.includes('id="firewall"'));
   parts.push(...extras.filter(x => !banner.includes(x)));
-  parts.push(step('web', null, 'Web dashboard', `<p>Open <a href="/" target="_blank"><code>${esc(serverUrl)}/</code></a> in any browser on your home network: a wall tablet, a laptop or a phone. On a tablet, add it to the home screen so it opens full screen like an app.</p>`));
+  parts.push(step('web', null, 'Web dashboard and TV page', `<p>Open <a href="/" target="_blank"><code>${esc(serverUrl)}/</code></a> in any browser on your home network: a wall tablet, a laptop or a phone. On a tablet, add it to the home screen so it opens full screen like an app.</p>
+    <p>On a smart TV without the app (LG, Samsung and others), open <code>${esc(serverUrl)}/tv</code> in its web browser for the TV page, made for the remote.</p>`, { note: serverUrl.replace(/^http:\/\//, '') }));
   parts.push(step('address', null, 'Keep this address', `<p>This computer is at <code>${esc(serverUrl.replace(/^http:\/\//, '').replace(/:\d+$/, ''))}</code> on your home network. Your router can hand it a new one, after a restart for example. The phone app, the Roku and Android TV find it again by themselves, but a TV page bookmarked in a TV's web browser can't.</p>
-    <p>To keep the address from changing, open your router's settings page (often <code>192.168.0.1</code> or <code>192.168.1.1</code>; it's on a sticker on the router) and look for <b>DHCP reservation</b> or <b>Address reservation</b>. Reserve this address for this computer. Nothing changes on the computer itself.</p>`));
-  parts.push(step('roku', null, 'Roku', `<p>Open the Family Dashboard on your Roku (app 4.3 or newer). It finds this server by itself. If it doesn't, press <b>*</b> and set the home server address to <code>${esc(serverUrl)}</code>.</p>`));
+    <p>To keep the address from changing, open your router's settings page (often <code>192.168.0.1</code> or <code>192.168.1.1</code>; it's on a sticker on the router) and look for <b>DHCP reservation</b> or <b>Address reservation</b>. Reserve this address for this computer. Nothing changes on the computer itself.</p>
+    <p>If a Roku doesn't find this server by itself, press <b>*</b> on its remote and set the home server address to <code>${esc(serverUrl)}</code>.</p>`));
+  const page = [
+    ...(setupDone ? [] : ['<p class="group-title">First-time setup</p>', ...setupSteps]),
+    ...top,
+    '<p class="group-title">Your dashboard</p>',
+    ...parts,
+    ...(setupDone ? ['<p class="group-title">Connection</p>', step('setup', true, 'Firebase and security', setupSteps.join('').replace(/<details /g, '<details data-inner="1" '), { note: 'All set' })] : [])
+  ];
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Family Dashboard setup</title>
@@ -482,15 +499,17 @@ function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, h
   form.inline { display:inline; } textarea { width:100%; font:13px ui-monospace, monospace; border-radius:10px; border:1px solid var(--line); padding:10px; background:var(--bg); color:var(--ink); margin-bottom:8px; }
   pre { white-space:pre-wrap; font-size:12px; background:var(--bg); padding:12px; border-radius:10px; overflow:auto; }
   code { background:var(--bg); padding:1px 6px; border-radius:6px; }
-  .pair { display:flex; gap:20px; align-items:center; flex-wrap:wrap; } .pair img { width:220px; height:220px; border-radius:12px; background:#fff; padding:6px; }
+  .pair { display:grid; grid-template-columns:232px 1fr; gap:20px; align-items:center; } @media (max-width:560px) { .pair { grid-template-columns:1fr; justify-items:start; } } .pair img { width:220px; height:220px; border-radius:12px; background:#fff; padding:6px; }
   .code { font-size:40px; font-weight:700; letter-spacing:4px; margin:4px 0; }
   .muted, small { color:var(--muted); } a { color:var(--green); } .err { color:var(--orange); font-weight:600; }
   input[type=file] { margin: 4px 0 10px; } .running { color:var(--green); font-weight:600; margin:6px 0 0; } summary { cursor:pointer; margin-top:10px; } .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
   .notes { white-space:pre-wrap; font-size:14px; background:var(--bg); padding:12px; border-radius:10px; max-height:240px; overflow:auto; }
   ul.devices { list-style:none; padding:0; margin:0; } ul.devices li { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--line); gap:12px; }
   ul.devices li:first-child { border-top:0; } ul.devices small { display:block; }
+  ${SETUP_CSS}
 </style></head><body><main>
 <h1>Family Dashboard setup</h1>${banner.join('')}<p class="muted">Server ${esc(version)}. This page only opens on your home network.</p>
-${parts.join('\n')}
+${page.join('\n')}
+${SETUP_JS}
 </main></body></html>`;
 }

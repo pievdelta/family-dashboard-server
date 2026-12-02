@@ -15,6 +15,7 @@ export const CARDS = [
   { id: 'weather', name: 'Weather' },
   { id: 'travel', name: 'Bus and travel' },
   { id: 'chores', name: 'Chores and bounties' },
+  { id: 'routine', name: "Kids' routines (with a person picked)" },
   { id: 'todos', name: 'To-dos' },
   { id: 'groceries', name: 'Grocery list' },
   { id: 'meals', name: 'Meal plan' },
@@ -34,9 +35,9 @@ const SECTION_IDS = SECTIONS.map(s => s.id);
 
 /** Three to start from. Parents can change them or add their own. */
 export const BUILT_IN_PROFILES = {
-  house: { name: 'Whole house', cards: [...CARD_IDS], sections: [...SECTION_IDS], privateTodosOf: [] },
+  house: { name: 'Whole house', cards: CARD_IDS.filter(c => c !== 'routine'), sections: [...SECTION_IDS], privateTodosOf: [] },
   parents: { name: 'Parents', cards: ['next', 'today', 'weather', 'todos', 'groceries', 'meals', 'home'], sections: ['calendar', 'weather', 'lists', 'home'], privateTodosOf: [] },
-  kids: { name: 'Kids', cards: ['next', 'today', 'weather', 'travel', 'chores', 'meals'], sections: ['calendar', 'weather', 'travel', 'chores'], privateTodosOf: [] }
+  kids: { name: 'Kids', cards: ['routine', 'next', 'today', 'weather', 'travel', 'chores', 'meals'], sections: ['calendar', 'weather', 'travel', 'chores'], privateTodosOf: [] }
 };
 export const DEFAULT_PROFILE = 'house';
 
@@ -58,14 +59,34 @@ export function cleanProfile(p, fallbackName = 'Layout') {
 }
 
 function emptyState() {
-  return { displays: {}, profiles: JSON.parse(JSON.stringify(BUILT_IN_PROFILES)), updatedAt: 0 };
+  return { displays: {}, profiles: JSON.parse(JSON.stringify(BUILT_IN_PROFILES)), people: {}, updatedAt: 0, schema: 2 };
 }
+
+/** Which layout a person uses when they're picked on a TV: kids get Kids, grown-ups Parents. */
+export function defaultPersonProfile(isKid) {
+  return isKid ? 'kids' : 'parents';
+}
+
+const cleanPeople = (p) => {
+  const out = {};
+  for (const [k, v] of Object.entries(p && typeof p === 'object' ? p : {})) {
+    const key = clip(k, 64).toLowerCase();
+    if (key && cleanId(v)) out[key] = String(v);
+  }
+  return out;
+};
 
 export function createDisplays({ file, log = console.log, now = () => Date.now() }) {
   let state = emptyState();
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-    state = { displays: j.displays || {}, profiles: { ...emptyState().profiles, ...(j.profiles || {}) }, updatedAt: Number(j.updatedAt) || 0 };
+    state = { displays: j.displays || {}, profiles: { ...emptyState().profiles, ...(j.profiles || {}) }, people: cleanPeople(j.people), updatedAt: Number(j.updatedAt) || 0, schema: Number(j.schema) || 1 };
+    // 5.16: the Kids layout starts with the new routine card
+    if (state.schema < 2) {
+      const k = state.profiles.kids;
+      if (k && Array.isArray(k.cards) && !k.cards.includes('routine')) k.cards = ['routine', ...k.cards];
+      state.schema = 2;
+    }
   } catch (e) { /* first run */ }
   let cloudRef = null;
   let pushTimer = null;
@@ -116,6 +137,24 @@ export function createDisplays({ file, log = console.log, now = () => Date.now()
       return { id, name: d.name, profileId: pid, profile: cleanProfile(state.profiles[pid] || BUILT_IN_PROFILES.house) };
     },
 
+    /** The layout a person gets when picked on a TV, and its id. */
+    personLayout(memberId, isKid) {
+      const key = String(memberId || '').toLowerCase();
+      const pid = state.profiles[state.people[key]] ? state.people[key] : defaultPersonProfile(isKid);
+      return { profileId: pid, profile: cleanProfile(state.profiles[pid] || BUILT_IN_PROFILES.house), chosen: Boolean(state.people[key]) };
+    },
+
+    /** Picks a person's layout; '' goes back to the default. */
+    setPerson(memberId, profileId) {
+      const key = clip(memberId, 64).toLowerCase();
+      if (!key) return false;
+      if (!profileId) delete state.people[key];
+      else if (state.profiles[profileId]) state.people[key] = profileId;
+      else return false;
+      save({ edited: true });
+      return true;
+    },
+
     list() {
       return Object.entries(state.displays).map(([id, d]) => ({ id, ...d })).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
     },
@@ -149,6 +188,7 @@ export function createDisplays({ file, log = console.log, now = () => Date.now()
       if (BUILT_IN_PROFILES[id] || !state.profiles[id]) return false;
       delete state.profiles[id];
       for (const d of Object.values(state.displays)) if (d.profile === id) d.profile = DEFAULT_PROFILE;
+      for (const [k, v] of Object.entries(state.people)) if (v === id) delete state.people[k];
       save({ edited: true });
       return true;
     },
@@ -174,6 +214,7 @@ export function createDisplays({ file, log = console.log, now = () => Date.now()
         // a TV the app removed
         for (const id of Object.keys(state.displays)) if (!(remote.displays || {})[id]) delete state.displays[id];
         state.profiles = profiles;
+        if (remote.people) state.people = Object.fromEntries(Object.entries(cleanPeople(remote.people)).filter(([, v]) => profiles[v]));
         state.updatedAt = Number(remote.updatedAt);
         log('[TVs] Took TV layout changes from the app.');
         save();

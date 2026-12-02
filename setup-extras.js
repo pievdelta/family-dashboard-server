@@ -1,5 +1,6 @@
 // Setup page sections for running the server without a terminal:
 // updates, the log, and the settings folder.
+import { card } from './setup-ui.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -23,9 +24,9 @@ function onThisComputer(req) {
   return Object.values(os.networkInterfaces()).flat().some(a => a && a.address === ip);
 }
 
+// sections fold away on the setup page (5.16); the optional ones start closed
 function section(id, ok, title, body) {
-  const mark = ok === true ? '<span class="ok">&#10003;</span>' : ok === false ? '<span class="todo">!</span>' : '<span class="wait">&#8230;</span>';
-  return `<section id="${id}" class="${ok === true ? 'done' : ''}"><h2>${mark} ${title}</h2>${body}</section>`;
+  return card(id, ok, String(title).replace(/ \(optional\)$/, ''), body);
 }
 
 // macOS: is the firewall blocking this server's Node? (asked without admin rights)
@@ -56,7 +57,7 @@ function tail(file, lines) {
   }
 }
 
-export function setupExtras(app, { updater, dataDir = process.cwd(), requestRestart, aiState = () => ({}), homeAssistant = null, displays = null, music = null, flights = null, parents = () => [], log = console.log }) {
+export function setupExtras(app, { choresSection = async () => '', updater, dataDir = process.cwd(), requestRestart, aiState = () => ({}), homeAssistant = null, displays = null, music = null, flights = null, parents = () => [], log = console.log }) {
   const logFile = path.join(dataDir, 'logs', 'server.log');
   let installError = null;
 
@@ -482,6 +483,7 @@ export function setupExtras(app, { updater, dataDir = process.cwd(), requestRest
       <p class="muted small">Getting a key: Gemini at aistudio.google.com (has a free tier), Claude at console.anthropic.com, OpenAI at platform.openai.com. The key stays in config.txt on this computer.</p>`;
     if (ai.configured) aiBody += '</details>';
     parts.push(section('ai', ai.configured ? true : null, 'AI (optional)', aiBody));
+    parts.push(await choresSection());
     parts.push(await haSection());
     parts.push(flightsSection());
     parts.push(musicSection());

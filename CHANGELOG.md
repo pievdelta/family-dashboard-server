@@ -1,5 +1,16 @@
 # Changelog
 
+## 5.16.0
+
+- **Kids' routines.** A routine is just a kid's daily chores, grouped by time: before noon is Morning, 4 PM on is Evening. Picking a kid on a Roku (4.6) shows that part of the day as a checklist, with a streak for days in a row. Two new optional fields on a chore help: `optional` (nice to do, the routine counts as done without it) and `streak`. Steps can be added and removed under **Chores and routines** on the setup page, and in the app.
+- **Steps worth nothing need no OK.** A chore worth 0 points or minutes is done as soon as it's checked off, from the TV or the app, and nothing goes in the rewards history. A kid can undo a mistaken tap on the TV the same day.
+- **Chores can be turned off.** A family without kids switches chores off on the setup page (or in app 2.11); the TVs and the app hide them. Nothing is deleted.
+- **Each person gets their own view.** Picking a person on a TV now shows their view: kids see their routine and chores, grown-ups see to-dos and groceries. A parent can pick a different layout for anyone under **Chores and routines > What each person sees**. Everyone stays the same. The Roku 4.6 keeps its choice per TV, so picking Maya in the kitchen doesn't change the living room.
+- **The setup page is shorter.** Sections fold away and remember what you opened; pairing comes first, with the app store links and QR codes for Roku, iPhone and iPad, Android, and Fire tablets and Fire TV right below. The same links are in the README.
+- **Smoother music.** A TV that starts listening gets a few seconds' head start (Roku 4.6 asks for 3), so its player starts with a cushion instead of stopping to buffer. AirPlay's song details now change all at once, and a short gap between songs no longer blanks what's playing on the TVs.
+- TVs find their own family's server: the network answer carries a tag made from the family id (as `/api/hello` does) instead of the id itself.
+- The dashboard sends `people`, `routines`, `choresEnabled` and `family`; `layout` says whose view it is.
+
 ## 5.15.0
 
 - **iPhones and iPads can pair.** Firebase's iOS library only accepts an iOS app's id, and the server handed every device the Android app's, so the iOS app quit right after pairing. The server now registers an iOS app in your Firebase project (same id, `io.loux.familydashboard`) the same way it does the Android one, and gives iPhones and iPads its details. If it can't do that itself, the setup page asks for the iOS app's `GoogleService-Info.plist`.

@@ -5,6 +5,17 @@ Android app. It gathers your family calendar, weather, travel times, the school 
 chores, and hands them to the TV. Your data stays on your computer and in a Firebase
 project that belongs to you.
 
+## Get the apps
+
+| Roku | iPhone and iPad | Android phones and tablets | Fire tablets and Fire TV |
+|:---:|:---:|:---:|:---:|
+| [![Roku](docs/apps/roku.png)](https://channelstore.roku.com/details/741101af637130824709cb67f360a103:5e0d4491925134d1f98af6c93758b80e/family-dashboard) | [![App Store](docs/apps/app-store.png)](https://apps.apple.com/app/id6841762737) | [![Google Play](docs/apps/google-play.png)](https://play.google.com/store/apps/details?id=io.loux.familydashboard) | [![Amazon Appstore](docs/apps/amazon.png)](https://www.amazon.com/dp/B0HS8H61TD) |
+| [Roku Channel Store](https://channelstore.roku.com/details/741101af637130824709cb67f360a103:5e0d4491925134d1f98af6c93758b80e/family-dashboard) | [App Store](https://apps.apple.com/app/id6841762737) | [Google Play](https://play.google.com/store/apps/details?id=io.loux.familydashboard) | [Amazon Appstore](https://www.amazon.com/dp/B0HS8H61TD) |
+
+Scan a code with a phone's camera, or click the link. Any other smart TV can show the
+dashboard in its web browser (see [The TV page](#the-tv-page-any-smart-tv)). The server's
+setup page shows the same codes.
+
 ## Install on a Mac (easiest)
 
 1. Download **Family-Dashboard-Server-x.y.z.pkg** from the
@@ -184,6 +195,19 @@ those but never read them back). Changes are applied by a quick restart.
 Chores with a due date, chores that repeat at a set time ("Mon-Fri 7:15 AM"),
 and parent to-dos with a due date appear on the TV's calendar. Private to-dos
 never leave the phone of the parent who wrote them.
+
+### Routines and each person's view (5.16)
+
+A kid's daily chores are their routine: steps set before noon make the Morning
+routine, steps from 4 PM on the Evening one. Pick a kid on the Roku (4.6) and
+Today shows the routine that's due as a checklist, with a streak for days in a
+row; OK on the Chores screen checks a step off. Steps worth nothing don't wait
+for a parent's OK. Add steps under **Chores and routines** on the setup page or
+in the app; mark one optional when the routine counts as done without it.
+
+Picking a person shows their view: kids see their routine and chores, grown-ups
+see to-dos and groceries. Pick a different layout for anyone on the setup page.
+A family without kids can turn chores off there too.
 
 ## On the TV (app 4.3)
 

@@ -17,6 +17,7 @@ import net from 'net';
 import path from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { EventEmitter } from 'events';
+import crypto from 'crypto';
 import { Mp3Encoder } from '@breezystack/lamejs';
 
 const RATE = 44100;
@@ -27,7 +28,11 @@ const START_BUFFER = BYTES_PER_SEC * 0.3; // wait for this much before playing a
 const HIGH_WATER = BYTES_PER_SEC * 1.5;   // stop reading a source past this (it waits; nothing is skipped)
 const LOW_WATER = BYTES_PER_SEC * 0.75;
 const QUIET_AFTER = 2500;                 // ms without audio before a source counts as stopped
-const PREBUFFER_FRAMES = Math.round(1.0 * RATE / FRAME); // MP3 a new TV gets right away, so it starts quickly
+// MP3 a new TV gets right away (5.16: up to 4 s), so its player starts with a cushion and
+// rides out Wi-Fi hiccups instead of stopping to buffer. A TV can ask for less with ?lead=.
+const KEEP_FRAMES = Math.round(4.0 * RATE / FRAME);
+const DEFAULT_LEAD = 2.0;                 // seconds of head start when a TV doesn't say
+const HOLD_PLAYING = 6000;                // ms the TVs keep showing a song through a short gap
 
 export const SOURCES = {
   spotify: { name: 'Spotify', program: 'go-librespot', brew: 'brew install go-librespot', site: 'https://github.com/devgianlu/go-librespot' },
@@ -233,6 +238,7 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
   };
   const fds = [];
   const clients = new Set();
+  let shown = null, shownAt = 0; // what the TVs were last told, to ride out short gaps
   const recent = [];          // the last second of MP3, for TVs that just joined
   let encoder = null;
   let clock = null;
@@ -334,13 +340,22 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
     p.timer.unref?.();
   }
 
+  // AirPlay sends a song's details one by one between "mdst" and "mden"; they're kept
+  // aside and shown together, so a TV never shows the new title with the old artist
+  let airplayNext = null;
   function onAirplayItem({ type, code, data }) {
     const m = meta.airplay;
     const text = () => (data ? data.toString('utf8') : '');
     if (type === 'core') {
-      if (code === 'minm') m.title = text();
-      else if (code === 'asar') m.artist = text();
-      else if (code === 'asal') m.album = text();
+      const into = airplayNext || m;
+      if (code === 'minm') into.title = text();
+      else if (code === 'asar') into.artist = text();
+      else if (code === 'asal') into.album = text();
+    } else if (type === 'ssnc' && code === 'mdst') {
+      airplayNext = { title: '', artist: '', album: '' };
+    } else if (type === 'ssnc' && code === 'mden') {
+      if (airplayNext && (airplayNext.title || airplayNext.artist)) Object.assign(m, airplayNext);
+      airplayNext = null;
     } else if (type === 'ssnc') {
       if (code === 'PICT') {
         if (data && data.length > 100) {
@@ -415,7 +430,7 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
   function emit(mp3) {
     if (!mp3.length) return;
     recent.push(mp3);
-    if (recent.length > PREBUFFER_FRAMES) recent.shift();
+    if (recent.length > KEEP_FRAMES) recent.shift();
     for (const res of clients) {
       // a TV that can't keep up (it's off or the Wi-Fi dropped) is let go instead of piling up memory
       if (res.writableLength > 512 * 1024) { res.destroy(); clients.delete(res); continue; }
@@ -503,10 +518,14 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
     /** What the TVs need: null when music is off. */
     summary() {
       if (!supported || !settings.enabled) return null;
+      const t = now();
       const src = pick();
+      // a gap between songs, or a second of Wi-Fi trouble, isn't the music stopping:
+      // the TVs keep the same song on screen for a few seconds
+      if (!src && shown && shown.playing && t - shownAt < HOLD_PLAYING) return shown;
       const id = src ? src.id : meta.spotify.playing ? 'spotify' : meta.airplay.playing ? 'airplay' : null;
       const m = id ? meta[id] : null;
-      return {
+      const out = {
         name: settings.name,
         playing: Boolean(src),
         source: id,
@@ -516,8 +535,12 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
         album: m?.album || '',
         art: m?.art || '',
         canControl: id === 'spotify',
-        stream: '/api/music/stream.mp3'
+        stream: '/api/music/stream.mp3',
+        // changes when the song does, so a TV can tell a new song from a refresh
+        track: m?.title || m?.artist ? crypto.createHash('sha1').update(`${id}|${m.title}|${m.artist}`).digest('hex').slice(0, 10) : ''
       };
+      if (out.playing) { shown = out; shownAt = t; } else shown = null;
+      return out;
     },
 
     /** GET /api/music/stream.mp3: an endless MP3 stream. */
@@ -535,7 +558,9 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
         'icy-name': settings.name
       });
       res.socket?.setNoDelay?.(true);
-      for (const f of recent) res.write(f);
+      const lead = Math.max(0, Math.min(4, Number.parseFloat(req.query?.lead ?? DEFAULT_LEAD) || 0));
+      const want = Math.round(lead * RATE / FRAME);
+      for (const f of recent.slice(Math.max(0, recent.length - want))) res.write(f);
       clients.add(res);
       wake();
       // which TVs listen, for the setup page and the log

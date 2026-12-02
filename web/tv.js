@@ -183,7 +183,8 @@
   }
 
   function homeScreen() {
-    var cards = layout().cards.filter(function (c) { return c !== 'home' || arr(data.home).length; });
+    // cards this page doesn't draw yet (like the Roku's routines) are left out
+    var cards = layout().cards.filter(function (c) { return OPENS[c] && (c !== 'home' || arr(data.home).length); });
     return homeBoxes(cards).map(function (b) {
       var o = OPENS[b.id], open = o && canOpen(o[0]);
       var attrs = open ? ' f" data-f="tile-' + b.id + '" data-go="' + b.id + '"' : '"';

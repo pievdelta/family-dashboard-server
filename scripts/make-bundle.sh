@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(node -p "require('./package.json').version")
 NAME="family-dashboard-server-$VERSION"
-FILES="server.js launcher.js updater.js setup-extras.js pairing.js cloud-config.js tasks.js discovery.js map-full.js ai.js home-assistant.js displays.js music.js flights.js
+FILES="server.js launcher.js updater.js setup-extras.js pairing.js cloud-config.js tasks.js discovery.js map-full.js ai.js home-assistant.js displays.js music.js flights.js setup-ui.js setup-routines.js routines.js
 firestore.rules package.json package-lock.json household.example.json config.example.txt README.md LICENSE CHANGELOG.md"
 
 [ -d node_modules ] || { echo "run npm ci --omit=dev first"; exit 1; }

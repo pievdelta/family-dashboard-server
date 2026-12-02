@@ -22,6 +22,8 @@ import { startHomeAssistant } from './home-assistant.js';
 import { createDisplays, buildLists, BUILT_IN_PROFILES } from './displays.js';
 import { createMusic } from './music.js';
 import { createFlights } from './flights.js';
+import { setupRoutines } from './setup-routines.js';
+import { buildRoutines, needsApproval, nextStreak, isRoutineChore } from './routines.js';
 
 // what a screen that isn't a named TV shows (a browser, an older Roku)
 const TV_DEFAULT_LAYOUT = BUILT_IN_PROFILES.house;
@@ -615,9 +617,26 @@ app.get('/api/tile', async (req, res) => {
 });
 
 let cachedBountyData = {
+  kids: [],
   chores: [],
   users: KID_MEMBERS.map(m => ({ id: m.id, name: m.name, colorHex: m.colorHex, memberId: m.id, earnedTotal: 0, earnedPoints: 0, earnedMinutes: 0, earnedLabel: '0 points' }))
 };
+
+// The people a TV can pick, and whether each is a kid (5.16)
+function personFor(memberId) {
+  const id = String(memberId || '').toLowerCase();
+  const m = MEMBERS.find(x => x.id === id);
+  const kidUser = (cachedBountyData.kids || []).find(k => k.memberId === id || k.userId === id);
+  if (!m && !kidUser) return null;
+  return { memberId: m ? m.id : kidUser.memberId, name: m?.name || kidUser?.name || id, kid: m?.role === 'kid' || Boolean(kidUser) };
+}
+function peopleList() {
+  return FAMILY_MEMBERS.map((m) => {
+    const p = personFor(m.id);
+    const v = displays.personLayout(m.id, p.kid);
+    return { memberId: m.id, name: m.name, kid: p.kid, profileId: v.profileId, chosen: v.chosen };
+  });
+}
 
 // Which configured person a chore-app user is: same id, same name, or a keyword match.
 function memberForUser(userId, userName) {
@@ -645,11 +664,17 @@ function earnedLabelFor(points, minutes) {
 // Live copies of the family's Firebase data. Listeners keep them current, so a
 // change in the app reaches the TV in a second or two and Firebase only counts
 // reads when something actually changes.
-const liveData = { chores: [], users: [], ledger: [], todos: [], meals: [], groceries: [], loaded: false };
+const liveData = { chores: [], users: [], ledger: [], todos: [], meals: [], groceries: [], household: {}, loaded: false };
+// a family without kids can turn chores off (server 5.16; on unless turned off)
+const choresOn = () => liveData.household?.choresEnabled !== false;
 
 function startLiveData() {
   if (!db) return;
   const root = db.collection('households').doc(householdId);
+  root.onSnapshot((doc) => {
+    liveData.household = doc.exists ? doc.data() : {};
+    refreshChoreBountyCache();
+  }, (err) => console.error(`[Chores] Lost the live connection to the household: ${err.message}`));
   const pending = new Set(['chores', 'users', 'ledger', 'todos']);
   for (const name of ['chores', 'users', 'ledger', 'todos', 'meals', 'groceries']) {
     root.collection(name).onSnapshot((snap) => {
@@ -733,7 +758,9 @@ async function refreshChoreBountyCache() {
       }));
 
     const pendingCount = allChores.filter(c => c.status === 'PENDING').length;
-    cachedBountyData = { chores: availableChores, users, pendingCount };
+    // kids, for routines: everyone the app doesn't call a parent
+    const kids = users.map(u => ({ userId: u.id, memberId: u.memberId || u.id, name: u.name, colorHex: u.colorHex }));
+    cachedBountyData = { chores: availableChores, users, pendingCount, kids };
   } catch (err) {
     console.error('[Chores] Refresh error:', err.message);
   }
@@ -1651,8 +1678,20 @@ app.get('/api/dashboard', (req, res) => {
     const homeWxData = attachRadarTileUrls(hostHeader, HOME_WX_ID);
     const now = new Date();
 
-    let filteredChores = cachedBountyData.chores;
-    if (overviewMem !== 'all') {
+    // picking a person shows their view (5.16): kids their routine and chores,
+    // grown-ups to-dos and groceries, or whatever layout a parent picked for them
+    const person = overviewMem !== 'all' ? personFor(overviewMem) : null;
+    const personView = person ? displays.personLayout(person.memberId, person.kid) : null;
+    const view = personView ? personView.profile : layout;
+    const choresAllowed = choresOn();
+    const noChores = (x) => choresAllowed || (x !== 'chores' && x !== 'routine');
+    let routines = choresAllowed
+      ? buildRoutines({ chores: liveData.chores, kids: cachedBountyData.kids || [], now, isoOf: toNyIsoDate, nowMinutes: (({ h, m }) => h * 60 + m)(getNyHourMinute(now)) })
+      : [];
+    if (person) routines = routines.filter(r => r.memberId === person.memberId || r.userId === person.memberId);
+
+    let filteredChores = choresAllowed ? cachedBountyData.chores : [];
+    if (choresAllowed && overviewMem !== 'all') {
       filteredChores = cachedBountyData.chores.filter(c => {
         return !c.assignedTo || c.assignedMember === overviewMem || String(c.assignedTo).toLowerCase() === overviewMem;
       });
@@ -1724,6 +1763,7 @@ app.get('/api/dashboard', (req, res) => {
     res.json({
       dashboardTitle: householdConfig.dashboardTitle || 'FAMILY DASHBOARD',
       serverVersion: SERVER_VERSION,
+      family: familyTag(householdId),
       serverTime: Math.floor(Date.now() / 1000),
       clockOnly: now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
       overviewMember: overviewMem,
@@ -1736,6 +1776,9 @@ app.get('/api/dashboard', (req, res) => {
       homeWeather: homeWxData,
       chores: filteredChores,
       users: cachedBountyData.users,
+      choresEnabled: choresAllowed,
+      routines,
+      people: peopleList(),
       calendars: calendarData.calendars,
       bus: homeBusPayload,
       transport: {
@@ -1749,7 +1792,14 @@ app.get('/api/dashboard', (req, res) => {
       calendarViews: calendarData,
       home: homeAssistant.homeStrip(),
       display: display ? { id: display.id, name: display.name, profileId: display.profileId } : null,
-      layout: { cards: layout.cards, sections: layout.sections, music: layout.music !== false },
+      layout: {
+        cards: view.cards.filter(noChores),
+        sections: view.sections.filter(noChores),
+        music: layout.music !== false,
+        // the TV's own layout, for when nobody is picked
+        tv: { cards: layout.cards.filter(noChores), sections: layout.sections.filter(noChores) },
+        person: personView ? { memberId: person.memberId, profileId: personView.profileId, kid: person.kid } : null
+      },
       // music playing on the server's speaker (Spotify or AirPlay), for TVs to play along; null when off
       music: music.summary(),
       // flights on the calendar (server 5.13, optional): status, gates, where the plane is; null when off
@@ -1838,7 +1888,11 @@ const homeAssistant = startHomeAssistant({ picksFile: path.join(process.cwd(), '
 // Music (optional): Spotify and AirPlay to every TV
 const music = createMusic({ file: path.join(process.cwd(), 'music.json'), dataDir: process.cwd() });
 music.start();
+const choresSection = setupRoutines(app, {
+  db: () => db, householdId: () => householdId, liveData, choresOn, displays, people: () => peopleList(), profiles: () => displays.state.profiles
+});
 const setupSections = setupExtras(app, {
+  choresSection,
   updater, dataDir: process.cwd(), requestRestart, aiState: () => aiStatus, homeAssistant, displays, music, flights,
   parents: () => liveData.users.filter(u => String(u.role || '').toUpperCase() === 'PARENT' && u.name).map(u => ({ id: u.id, name: u.name }))
 });
@@ -1864,12 +1918,17 @@ function homeOnlyApi(req, res, next) {
 }
 
 // The Roku checks off a chore for a kid. Like a tap in the app, it waits for a
-// parent's OK unless the family turned approvals off.
-app.post('/api/chores/:id/done', homeOnlyApi, async (req, res) => {
-  if (!db) return res.status(503).json({ error: 'Chores are off on this server.' });
+// parent's OK unless the family turned approvals off, or the chore is worth
+// nothing (a routine step like "brush teeth", 5.16).
+function choreUser(req) {
   const who = String(req.body?.memberId || req.body?.userId || '').toLowerCase();
-  const user = liveData.users.find(u => u.id.toLowerCase() === who && (u.role || 'CHILD') !== 'PARENT')
+  return liveData.users.find(u => u.id.toLowerCase() === who && (u.role || 'CHILD') !== 'PARENT')
     || liveData.users.find(u => (u.role || 'CHILD') !== 'PARENT' && memberForUser(u.id, u.name)?.id === who);
+}
+
+app.post('/api/chores/:id/done', homeOnlyApi, async (req, res) => {
+  if (!db || !choresOn()) return res.status(503).json({ error: 'Chores are off on this server.' });
+  const user = choreUser(req);
   if (!user) return res.status(400).json({ error: 'Pick who did the chore.' });
   const root = db.collection('households').doc(householdId);
   const choreRef = root.collection('chores').doc(req.params.id);
@@ -1881,23 +1940,58 @@ app.post('/api/chores/:id/done', homeOnlyApi, async (req, res) => {
       if ((c.status || 'AVAILABLE') !== 'AVAILABLE') return { status: 409, error: 'Someone already did that one.' };
       if (c.assignedTo && c.assignedTo !== user.id) return { status: 409, error: 'That chore belongs to someone else.' };
       const now = Date.now();
-      const needsOk = homeSnap.exists ? homeSnap.data().requireApproval !== false : true;
-      if (needsOk) {
+      const repeat = c.repeat || 'NONE';
+      const todayIso = toNyIsoDate(new Date(now));
+      if (repeat === 'DAILY' && c.lastCompletedAt && toNyIsoDate(new Date(Number(c.lastCompletedAt))) === todayIso) {
+        return { status: 409, error: 'Already done today.' };
+      }
+      if (needsApproval(c, homeSnap.exists ? homeSnap.data().requireApproval : true)) {
         tx.update(choreRef, { status: 'PENDING', completedBy: user.id, submittedAt: now });
         return { status: 200, state: 'waiting' };
       }
-      const repeat = c.repeat || 'NONE';
+      // a daily chore keeps its run of days; the old values stay for an undo
+      const streak = repeat === 'DAILY' ? { streak: nextStreak(c, todayIso, toNyIsoDate), undoCompletedAt: c.lastCompletedAt ?? null, undoStreak: Number(c.streak) || 0 } : {};
       tx.update(choreRef, repeat === 'NONE'
         ? { status: 'COMPLETED', completedBy: user.id, lastCompletedAt: now, lastCompletedBy: user.id }
-        : { status: 'AVAILABLE', completedBy: null, submittedAt: null, lastCompletedAt: now, lastCompletedBy: user.id });
-      tx.set(root.collection('ledger').doc(), {
-        memberId: user.id, kind: 'EARN', rewardType: c.rewardType || 'TIME', amount: Number(c.amount) || 0,
-        note: c.title || 'Chore', choreId: req.params.id, createdAt: now, createdBy: 'tv'
-      });
-      return { status: 200, state: 'earned' };
+        : { status: 'AVAILABLE', completedBy: null, submittedAt: null, lastCompletedAt: now, lastCompletedBy: user.id, ...streak });
+      const amount = Number(c.amount) || 0;
+      if (amount > 0) {
+        tx.set(root.collection('ledger').doc(), {
+          memberId: user.id, kind: 'EARN', rewardType: c.rewardType || 'TIME', amount,
+          note: c.title || 'Chore', choreId: req.params.id, createdAt: now, createdBy: 'tv'
+        });
+      }
+      return { status: 200, state: amount > 0 ? 'earned' : 'done', streak: streak.streak || 0 };
     });
     if (result.status !== 200) return res.status(result.status).json({ error: result.error });
-    res.json({ ok: true, state: result.state, name: user.name || user.id });
+    res.json({ ok: true, state: result.state, streak: result.streak, name: user.name || user.id });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Undo a routine step checked off by mistake (5.16): only today's, only one
+// worth nothing (nothing was earned), and only by the same kid.
+app.post('/api/chores/:id/undo', homeOnlyApi, async (req, res) => {
+  if (!db || !choresOn()) return res.status(503).json({ error: 'Chores are off on this server.' });
+  const user = choreUser(req);
+  if (!user) return res.status(400).json({ error: 'Pick who did the chore.' });
+  const choreRef = db.collection('households').doc(householdId).collection('chores').doc(req.params.id);
+  try {
+    const snap = await choreRef.get();
+    if (!snap.exists) return res.status(404).json({ error: 'That chore is gone.' });
+    const c = snap.data();
+    if (c.status === 'PENDING' && c.completedBy === user.id) {
+      await choreRef.update({ status: 'AVAILABLE', completedBy: null, submittedAt: null });
+      return res.json({ ok: true });
+    }
+    const today = toNyIsoDate(new Date());
+    if (!isRoutineChore(c) || (Number(c.amount) || 0) > 0 || c.lastCompletedBy !== user.id
+      || !c.lastCompletedAt || toNyIsoDate(new Date(Number(c.lastCompletedAt))) !== today) {
+      return res.status(409).json({ error: 'That one can only be changed in the app.' });
+    }
+    await choreRef.update({ lastCompletedAt: c.undoCompletedAt ?? null, streak: Number(c.undoStreak) || 0, undoCompletedAt: null, undoStreak: null });
+    res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -2126,7 +2220,8 @@ function startHealthReports(root) {
 }
 startFamilyCloud();
 updater.start();
-startDiscovery({ port: PORT, householdId: () => householdId, version: () => SERVER_VERSION, log: console.log });
+// the TVs hear the family's tag, not its id, so a TV sticks to its own family's server
+startDiscovery({ port: PORT, householdId: () => familyTag(householdId), version: () => SERVER_VERSION, log: console.log });
 
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`${householdConfig.dashboardTitle || 'Family Dashboard'} server v${SERVER_VERSION} running on port ${PORT}`);
