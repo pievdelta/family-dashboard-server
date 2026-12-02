@@ -80,7 +80,7 @@ export function setupExtras(app, { updater, dataDir = process.cwd(), requestRest
   });
 
   // settings files from an older copy (a folder run with npm start), chosen in the browser
-  const IMPORTABLE = ['config.txt', 'household.json', 'firebase-app.json', '.cloud-sync.json', 'calendar-filters.json', 'home-assistant.json', 'tvs.json', 'music.json', 'flights.json'];
+  const IMPORTABLE = ['config.txt', 'household.json', 'firebase-app.json', 'firebase-app-ios.json', '.cloud-sync.json', 'calendar-filters.json', 'home-assistant.json', 'tvs.json', 'music.json', 'flights.json'];
   let importNote = null;
   app.post('/setup/import', homeOnly, express.json({ limit: '2mb' }), (req, res) => {
     const files = req.body?.files || {};

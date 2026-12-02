@@ -13,6 +13,7 @@ addons/
 *firebase-adminsdk*.json
 node_modules/
 firebase-app.json
+firebase-app-ios.json
 .cloud-sync.json
 *-firebase-adminsdk-key.json
 *.json.tmp

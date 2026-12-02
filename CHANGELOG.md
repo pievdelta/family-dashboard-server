@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.15.0
+
+- **iPhones and iPads can pair.** Firebase's iOS library only accepts an iOS app's id, and the server handed every device the Android app's, so the iOS app quit right after pairing. The server now registers an iOS app in your Firebase project (same id, `io.loux.familydashboard`) the same way it does the Android one, and gives iPhones and iPads its details. If it can't do that itself, the setup page asks for the iOS app's `GoogleService-Info.plist`.
+
 ## 5.14.3
 
 - **Fixed: music stopping on every TV while the phone kept playing.** When AirPlay sent audio ahead in a burst, the server paused reading it until its buffer drained, then took the pause for the music having stopped, so it never drained and never resumed. Only restarting the speaker (Save in Music on the setup page) brought it back. A source waiting on a full buffer now still counts as playing.

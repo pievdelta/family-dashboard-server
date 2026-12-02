@@ -11,6 +11,7 @@ import QRCode from 'qrcode';
 import express from 'express';
 
 const APP_CONFIG_FILE = './firebase-app.json';
+const IOS_CONFIG_FILE = './firebase-app-ios.json';   // the same for iPhones and iPads (5.15+)
 const CODE_LIFETIME_MS = 10 * 60 * 1000;
 
 // ---- who may use these pages ---------------------------------------------------
@@ -61,6 +62,33 @@ export function parseGoogleServices(text, appPackage) {
   };
 }
 
+/** Reads a GoogleService-Info.plist (the iOS version of google-services.json). */
+export function parseGoogleServiceInfo(text) {
+  const s = String(text || '');
+  const key = (k) => {
+    const m = new RegExp(`<key>${k}</key>\\s*<string>([^<]*)</string>`).exec(s);
+    return m ? m[1].trim() : null;
+  };
+  const cfg = {
+    apiKey: key('API_KEY'),
+    applicationId: key('GOOGLE_APP_ID'),
+    projectId: key('PROJECT_ID'),
+    storageBucket: key('STORAGE_BUCKET'),
+    gcmSenderId: key('GCM_SENDER_ID'),
+    bundleId: key('BUNDLE_ID')
+  };
+  if (!cfg.apiKey || !cfg.applicationId) throw new Error('That file is missing the app\'s key or id.');
+  if (!/:ios:/.test(cfg.applicationId)) throw new Error('That isn\'t an iOS app\'s file (GoogleService-Info.plist).');
+  return cfg;
+}
+
+function loadIosConfig() {
+  try { return JSON.parse(fs.readFileSync(IOS_CONFIG_FILE, 'utf8')); } catch (e) { return null; }
+}
+function saveIosConfig(cfg) {
+  fs.writeFileSync(IOS_CONFIG_FILE, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
+}
+
 function loadAppConfig() {
   try { return JSON.parse(fs.readFileSync(APP_CONFIG_FILE, 'utf8')); } catch (e) { return null; }
 }
@@ -101,6 +129,35 @@ async function fetchAppConfig({ credential, projectId, appPackage }) {
   return parseGoogleServices(text, appPackage);
 }
 
+/**
+ * The same for iPhones and iPads: Firebase's iOS library only accepts an iOS app's id, so
+ * the project gets an iOS app too (same id as the Android package), registered here if needed.
+ */
+async function fetchIosConfig({ credential, projectId, bundleId }) {
+  const { access_token: token } = await credential.getAccessToken();
+  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const base = `https://firebase.googleapis.com/v1beta1/projects/${projectId}`;
+  const call = async (url, opts = {}) => {
+    const r = await fetch(url, { headers, ...opts });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error?.message || `HTTP ${r.status}`);
+    return body;
+  };
+  const apps = (await call(`${base}/iosApps?pageSize=100`)).apps || [];
+  let mine = apps.find(a => a.bundleId === bundleId);
+  if (!mine) {
+    let op = await call(`${base}/iosApps`, { method: 'POST', body: JSON.stringify({ bundleId, displayName: 'Family Dashboard (iOS)' }) });
+    for (let i = 0; i < 20 && !op.done; i++) {
+      await new Promise(r => setTimeout(r, 1500));
+      op = await call(`https://firebase.googleapis.com/v1beta1/${op.name}`);
+    }
+    if (op.error) throw new Error(op.error.message);
+    mine = op.response;
+  }
+  const cfg = await call(`${base}/iosApps/${mine.appId}/config`);
+  return parseGoogleServiceInfo(Buffer.from(cfg.configFileContents, 'base64').toString('utf8'));
+}
+
 // ---- routes ----------------------------------------------------------------------------
 
 export function setupPairing(app, ctx) {
@@ -115,6 +172,8 @@ export function setupPairing(app, ctx) {
   const state = {
     appConfig: saved && (!saved.packageName || saved.packageName === appPackage) ? saved : null,
     appConfigError: null,
+    iosConfig: (() => { const c = loadIosConfig(); return c && /:ios:/.test(c.applicationId || '') ? c : null; })(),
+    iosConfigError: null,
     authOk: null,
     authError: null,
     rulesOk: null,
@@ -154,6 +213,7 @@ export function setupPairing(app, ctx) {
         state.appConfigError = e.message;
       }
     }
+    await ensureIosConfig();
     if (rules && state.rulesOk !== true) {
       try {
         const current = await rules.getFirestoreRuleset();
@@ -191,6 +251,25 @@ export function setupPairing(app, ctx) {
     }, () => {});
   }
 
+  async function ensureIosConfig() {
+    if (state.iosConfig || !credential) return state.iosConfig;
+    try {
+      state.iosConfig = await fetchIosConfig({ credential, projectId, bundleId: appPackage });
+      saveIosConfig(state.iosConfig);
+      state.iosConfigError = null;
+      log('[Setup] Found the iPhone and iPad app\'s Firebase details.');
+    } catch (e) {
+      state.iosConfigError = e.message;
+    }
+    return state.iosConfig;
+  }
+
+  /** The Firebase details for this kind of device: iPhones and iPads need the iOS app's. */
+  async function firebaseFor(req) {
+    if (req.body?.platform !== 'ios') return state.appConfig;
+    return (await ensureIosConfig()) || null;
+  }
+
   const ready = () => Boolean(db && state.authOk && state.appConfig);
 
   // the app pairs here (home network only)
@@ -202,6 +281,8 @@ export function setupPairing(app, ctx) {
     if (++p.tries > 5) { state.pairing = null; return res.status(429).json({ error: 'Too many tries. Show a new code on the setup page.' }); }
     if (code !== p.code) return res.status(400).json({ error: 'That code isn\'t right.' });
 
+    const firebase = await firebaseFor(req);
+    if (!firebase) return res.status(503).json({ error: 'This server isn\'t set up for iPhones and iPads yet. Open its setup page: under "App connection details", add the iOS app\'s details.' });
     const deviceId = `dev_${crypto.randomBytes(9).toString('hex')}`;
     const name = String(req.body?.deviceName || 'Phone').slice(0, 60);
     const kind = ['phone', 'tablet', 'tv'].includes(req.body?.kind) ? req.body.kind : 'phone';
@@ -214,7 +295,7 @@ export function setupPairing(app, ctx) {
         householdId,
         deviceId,
         token,
-        firebase: state.appConfig,
+        firebase,
         server: { url: lanAddress(port), version }
       });
     } catch (e) {
@@ -228,7 +309,7 @@ export function setupPairing(app, ctx) {
     if (!ready() || !/^dev_[0-9a-f]+$/.test(deviceId)) return res.status(400).json({ error: 'Pair again.' });
     const doc = await devicesRef.doc(deviceId).get();
     if (!doc.exists) return res.status(404).json({ error: 'This device was removed. Pair it again.' });
-    res.json({ householdId, deviceId, token: await auth.createCustomToken(deviceId, { householdId }), firebase: state.appConfig });
+    res.json({ householdId, deviceId, token: await auth.createCustomToken(deviceId, { householdId }), firebase: (await firebaseFor(req)) || state.appConfig });
   });
 
   app.get('/setup', homeOnly, async (req, res) => {
@@ -257,6 +338,16 @@ export function setupPairing(app, ctx) {
       saveAppConfig(cfg);
     } catch (e) {
       state.appConfigError = `Couldn't read that: ${e.message}`;
+    }
+    res.redirect('/setup#app');
+  });
+  app.post('/setup/ios-config', homeOnly, express_text_guard, (req, res) => {
+    try {
+      state.iosConfig = parseGoogleServiceInfo(String(req.body?.plist || ''));
+      state.iosConfigError = null;
+      saveIosConfig(state.iosConfig);
+    } catch (e) {
+      state.iosConfigError = `Couldn't read that: ${e.message}`;
     }
     res.redirect('/setup#app');
   });
@@ -340,7 +431,11 @@ function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, h
       ? `<p>Found for <code>${esc(state.appConfig.packageName || appPackage)}</code>.</p>`
       : `<p>${state.appConfigError ? `The server couldn't get these itself (${esc(state.appConfigError)}).` : 'Looking...'}</p>
          <p>In <a href="${fb('settings/general')}" target="_blank">Project settings</a>, add an <b>Android</b> app with the package name <code>${esc(appPackage)}</code> (skip the other steps), download its <code>google-services.json</code>, and paste the file's contents here:</p>
-         <form method="post" action="/setup/app-config"><textarea name="googleServices" rows="6" placeholder='{ "project_info": ...'></textarea><button>Save</button></form>`));
+         <form method="post" action="/setup/app-config"><textarea name="googleServices" rows="6" placeholder='{ "project_info": ...'></textarea><button>Save</button></form>`)
+      + (state.appConfig ? (state.iosConfig
+        ? '<p class="muted small">iPhones and iPads: ready.</p>'
+        : `<p class="small"><b>iPhones and iPads:</b> ${state.iosConfigError ? `the server couldn't set this up itself (${esc(state.iosConfigError)}).` : 'not set up yet.'} In <a href="${fb('settings/general')}" target="_blank">Project settings</a>, add an <b>iOS</b> app with the bundle ID <code>${esc(appPackage)}</code> (skip the other steps), download its <code>GoogleService-Info.plist</code>, open it in a text editor and paste it here:</p>
+         <form method="post" action="/setup/ios-config"><textarea name="plist" rows="6" placeholder='<?xml version="1.0"...'></textarea><button>Save</button></form>`) : ''));
     parts.push(step('rules', state.rulesOk, 'Security rules', state.rulesOk
       ? '<p>Published. Only devices paired with this server can open your family\'s data.</p>'
       : `<p>${state.rulesError ? `Publishing failed: ${esc(state.rulesError)}` : 'Not published yet, so your family\'s data isn\'t locked down.'}</p>

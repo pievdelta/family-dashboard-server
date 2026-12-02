@@ -338,6 +338,23 @@ await test('flights: found on the calendar, tracked within budget, with leave-by
   } finally { fl.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+await test('pairing: iPhones and iPads get the iOS app\'s Firebase details', async () => {
+  const { parseGoogleServiceInfo } = await import('../pairing.js');
+  const plist = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+    <key>API_KEY</key>
+    <string>AIzaIOS</string>
+    <key>GCM_SENDER_ID</key><string>123</string>
+    <key>BUNDLE_ID</key><string>io.loux.familydashboard</string>
+    <key>PROJECT_ID</key><string>fam-test</string>
+    <key>STORAGE_BUCKET</key><string>fam-test.appspot.com</string>
+    <key>GOOGLE_APP_ID</key><string>1:123:ios:abc</string></dict></plist>`;
+  const cfg = parseGoogleServiceInfo(plist);
+  assert.equal(cfg.apiKey, 'AIzaIOS');
+  assert.equal(cfg.applicationId, '1:123:ios:abc');
+  assert.equal(cfg.projectId, 'fam-test');
+  assert.throws(() => parseGoogleServiceInfo(plist.replace(':ios:', ':android:')), /iOS/, 'an Android id is refused, since it crashes the iOS app');
+});
+
 await test('music: Spotify and AirPlay reach the TVs as one MP3 stream', async () => {
   const { createMusic, airplayMetaParser, spotifyStatus, cleanName, PcmSource } = await import('../music.js');
   // the pieces first
