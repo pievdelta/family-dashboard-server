@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.17.0
+
+- **Everyone can be picked on a TV.** A parent whose own work calendar is set up (like Sam in the example) was left off the list of people, so they couldn't be picked on the TV at all. Now everyone in household.json can be.
+- **Only kids get the kids' view.** Who's a kid comes from `"role": "kid"` in household.json only. Before, a kid's chores-app profile could be matched to a parent by a keyword, and that parent got the kids' view with chores.
+- **Each person's own calendars.** Under **Calendars** on the setup page (and in app 2.11), each person can have their own calendar link and, for grown-ups, a work calendar link, next to the shared family calendar. Everything on a person's own or work calendar is theirs. A kid can use their own calendar, the family calendar (events with their name in the title), or both. Settings: `PERSON_ICAL_URL_<ID>` and `WORK_ICAL_URL_<ID>` in config.txt; an existing `WORK_ICAL_URL` keeps working.
+- **No separate meals card.** Meals already show in the schedule, so the built-in layouts (Whole house, Parents, Kids) drop the meals card. It can still be added to a layout.
+- **Grown-ups see their trip too.** The Parents layout now has the travel card and screen, so a picked grown-up's Today shows their map like a kid's (Roku 4.6.1).
+- **Get the apps, one at a time.** The setup page shows a button per app; clicking one shows only that app's QR code (so it's hard to scan the wrong one), then **Next: pair this device** shows the pairing code in the same box.
+
 ## 5.16.0
 
 - **Kids' routines.** A routine is just a kid's daily chores, grouped by time: before noon is Morning, 4 PM on is Evening. Picking a kid on a Roku (4.6) shows that part of the day as a checklist, with a streak for days in a row. Two new optional fields on a chore help: `optional` (nice to do, the routine counts as done without it) and `streak`. Steps can be added and removed under **Chores and routines** on the setup page, and in the app.

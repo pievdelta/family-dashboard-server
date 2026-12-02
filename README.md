@@ -196,6 +196,14 @@ Chores with a due date, chores that repeat at a set time ("Mon-Fri 7:15 AM"),
 and parent to-dos with a due date appear on the TV's calendar. Private to-dos
 never leave the phone of the parent who wrote them.
 
+### Calendars for each person (5.17)
+
+Besides the shared family calendar, each person can have their own calendar
+link and, for grown-ups, a work calendar link. Paste them under **Calendars**
+on the setup page or in the app. Everything on a person's own or work calendar
+is theirs; on the family calendar, an event is theirs when their name (or a
+keyword from household.json) is in the title. Kids can use either, or both.
+
 ### Routines and each person's view (5.16)
 
 A kid's daily chores are their routine: steps set before noon make the Morning

@@ -57,7 +57,7 @@ function tail(file, lines) {
   }
 }
 
-export function setupExtras(app, { choresSection = async () => '', updater, dataDir = process.cwd(), requestRestart, aiState = () => ({}), homeAssistant = null, displays = null, music = null, flights = null, parents = () => [], log = console.log }) {
+export function setupExtras(app, { choresSection = async () => '', calendarsSection = () => '', updater, dataDir = process.cwd(), requestRestart, aiState = () => ({}), homeAssistant = null, displays = null, music = null, flights = null, parents = () => [], log = console.log }) {
   const logFile = path.join(dataDir, 'logs', 'server.log');
   let installError = null;
 
@@ -483,6 +483,7 @@ export function setupExtras(app, { choresSection = async () => '', updater, data
       <p class="muted small">Getting a key: Gemini at aistudio.google.com (has a free tier), Claude at console.anthropic.com, OpenAI at platform.openai.com. The key stays in config.txt on this computer.</p>`;
     if (ai.configured) aiBody += '</details>';
     parts.push(section('ai', ai.configured ? true : null, 'AI (optional)', aiBody));
+    parts.push(calendarsSection());
     parts.push(await choresSection());
     parts.push(await haSection());
     parts.push(flightsSection());

@@ -264,6 +264,10 @@ await test('server starts and answers', async () => {
     const momDash = await (await fetch(`${base}/api/dashboard?who=dana&tv=testtv01&tvKind=roku`)).json();
     assert.ok(!momDash.layout.cards.includes('chores') && momDash.layout.cards.includes('todos'), 'a grown-up gets to-dos, not chores');
     assert.equal(momDash.routines.length, 0);
+    // 5.17: everyone in household.json can be picked, a parent with a work calendar too
+    const sam = momDash.people.find(p => p.memberId === 'sam');
+    assert.ok(sam && sam.kid === false, 'Sam (work calendar) is pickable as a grown-up');
+    assert.ok(!momDash.layout.tv.cards.includes('meals'), 'meals stay in the schedule, not a card');
     const post = (u, body) => fetch(`${base}${u}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
     const done = await post('/api/chores/brush/done', { memberId: 'maya' });
     assert.equal(done.state, 'done', 'a step worth nothing is done right away');

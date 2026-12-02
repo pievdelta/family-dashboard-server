@@ -35,9 +35,9 @@ const SECTION_IDS = SECTIONS.map(s => s.id);
 
 /** Three to start from. Parents can change them or add their own. */
 export const BUILT_IN_PROFILES = {
-  house: { name: 'Whole house', cards: CARD_IDS.filter(c => c !== 'routine'), sections: [...SECTION_IDS], privateTodosOf: [] },
-  parents: { name: 'Parents', cards: ['next', 'today', 'weather', 'todos', 'groceries', 'meals', 'home'], sections: ['calendar', 'weather', 'lists', 'home'], privateTodosOf: [] },
-  kids: { name: 'Kids', cards: ['routine', 'next', 'today', 'weather', 'travel', 'chores', 'meals'], sections: ['calendar', 'weather', 'travel', 'chores'], privateTodosOf: [] }
+  house: { name: 'Whole house', cards: CARD_IDS.filter(c => c !== 'routine' && c !== 'meals'), sections: [...SECTION_IDS], privateTodosOf: [] },
+  parents: { name: 'Parents', cards: ['next', 'today', 'weather', 'travel', 'todos', 'groceries', 'home'], sections: ['calendar', 'weather', 'travel', 'lists', 'home'], privateTodosOf: [] },
+  kids: { name: 'Kids', cards: ['routine', 'next', 'today', 'weather', 'travel', 'chores'], sections: ['calendar', 'weather', 'travel', 'chores'], privateTodosOf: [] }
 };
 export const DEFAULT_PROFILE = 'house';
 
@@ -59,7 +59,7 @@ export function cleanProfile(p, fallbackName = 'Layout') {
 }
 
 function emptyState() {
-  return { displays: {}, profiles: JSON.parse(JSON.stringify(BUILT_IN_PROFILES)), people: {}, updatedAt: 0, schema: 2 };
+  return { displays: {}, profiles: JSON.parse(JSON.stringify(BUILT_IN_PROFILES)), people: {}, updatedAt: 0, schema: 3 };
 }
 
 /** Which layout a person uses when they're picked on a TV: kids get Kids, grown-ups Parents. */
@@ -86,6 +86,20 @@ export function createDisplays({ file, log = console.log, now = () => Date.now()
       const k = state.profiles.kids;
       if (k && Array.isArray(k.cards) && !k.cards.includes('routine')) k.cards = ['routine', ...k.cards];
       state.schema = 2;
+    }
+    // 5.17: meals show in the schedule already, so the built-in layouts drop the meals card
+    if (state.schema < 3) {
+      for (const id of ['house', 'kids', 'parents']) {
+        const p = state.profiles[id];
+        if (p && Array.isArray(p.cards)) p.cards = p.cards.filter(c => c !== 'meals');
+      }
+      // and a grown-up's own view shows their trip and its map, like a kid's
+      const par = state.profiles.parents;
+      if (par && Array.isArray(par.cards) && !par.cards.includes('travel')) par.cards.splice(Math.min(3, par.cards.length), 0, 'travel');
+      if (par && Array.isArray(par.sections) && !par.sections.includes('travel')) par.sections.splice(Math.min(2, par.sections.length), 0, 'travel');
+      state.schema = 3;
+      // newer than the app's copy, so this change is the one both keep
+      state.updatedAt = now();
     }
   } catch (e) { /* first run */ }
   let cloudRef = null;

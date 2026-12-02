@@ -14,7 +14,7 @@ import { buildTaskEvents, tidyOldData } from './tasks.js';
 import { buildFullMap } from './map-full.js';
 import { startDiscovery } from './discovery.js';
 import { setupPairing, isHomeNetwork, lanAddress, homeOnly } from './pairing.js';
-import { startCloudConfig } from './cloud-config.js';
+import { startCloudConfig, setCalendarPeople, personCalendarKeys } from './cloud-config.js';
 import { createUpdater } from './updater.js';
 import { setupExtras } from './setup-extras.js';
 import { startAI, aiSettings } from './ai.js';
@@ -23,6 +23,7 @@ import { createDisplays, buildLists, BUILT_IN_PROFILES } from './displays.js';
 import { createMusic } from './music.js';
 import { createFlights } from './flights.js';
 import { setupRoutines } from './setup-routines.js';
+import { setupCalendars } from './setup-calendars.js';
 import { buildRoutines, needsApproval, nextStreak, isRoutineChore } from './routines.js';
 
 // what a screen that isn't a named TV shows (a browser, an older Roku)
@@ -623,18 +624,21 @@ let cachedBountyData = {
 };
 
 // The people a TV can pick, and whether each is a kid (5.16)
+// Everyone in household.json can be picked, a parent with their own work
+// calendar too. Only people marked "role": "kid" there get the kids' view.
 function personFor(memberId) {
   const id = String(memberId || '').toLowerCase();
   const m = MEMBERS.find(x => x.id === id);
+  if (m) return { memberId: m.id, name: m.name || id, kid: m.role === 'kid' };
+  // a kid in the chores app who isn't in household.json
   const kidUser = (cachedBountyData.kids || []).find(k => k.memberId === id || k.userId === id);
-  if (!m && !kidUser) return null;
-  return { memberId: m ? m.id : kidUser.memberId, name: m?.name || kidUser?.name || id, kid: m?.role === 'kid' || Boolean(kidUser) };
+  return kidUser ? { memberId: kidUser.memberId, name: kidUser.name || id, kid: true } : null;
 }
 function peopleList() {
-  return FAMILY_MEMBERS.map((m) => {
+  return MEMBERS.map((m) => {
     const p = personFor(m.id);
     const v = displays.personLayout(m.id, p.kid);
-    return { memberId: m.id, name: m.name, kid: p.kid, profileId: v.profileId, chosen: v.chosen };
+    return { memberId: m.id, name: m.name, colorHex: m.colorHex || '', kid: p.kid, profileId: v.profileId, chosen: v.chosen };
   });
 }
 
@@ -759,7 +763,9 @@ async function refreshChoreBountyCache() {
 
     const pendingCount = allChores.filter(c => c.status === 'PENDING').length;
     // kids, for routines: everyone the app doesn't call a parent
-    const kids = users.map(u => ({ userId: u.id, memberId: u.memberId || u.id, name: u.name, colorHex: u.colorHex }));
+    // a kid's routine belongs to the household.json kid they're linked to, never to a parent
+    const kidMember = (u) => { const m = MEMBERS.find(x => x.id === u.memberId); return m && m.role !== 'kid' ? null : u.memberId; };
+    const kids = users.map(u => ({ userId: u.id, memberId: kidMember(u) || u.id, name: u.name, colorHex: u.colorHex }));
     cachedBountyData = { chores: availableChores, users, pendingCount, kids };
   } catch (err) {
     console.error('[Chores] Refresh error:', err.message);
@@ -821,11 +827,16 @@ for (const [key, list] of Object.entries(CAL_CFG)) {
 const sharedKidTests = (CAL_CFG.sharedEventKeywords || []).map(keywordTest);
 for (const m of MEMBERS) m._keywordTests = (m.matchKeywords || []).map(keywordTest);
 
+// "work:sam" is Sam's work calendar, "person:maya" Maya's own; both belong to that person
+const feedKind = (sourceType) => String(sourceType || '').split(':')[0];
+const feedPerson = (sourceType) => { const [kind, id] = String(sourceType || '').split(':'); return id && (kind === 'person' || kind === 'work') ? id : ''; };
+setCalendarPeople(MEMBERS.map(m => m.id));
+
 function shouldIgnoreEvent(title, sourceType) {
   const t = (title || '').trim();
   if (!t) return true;
   if (globalIgnoreTests.some(test => test(t))) return true;
-  if ((feedIgnoreTests[sourceType] || []).some(test => test(t))) return true;
+  if ((feedIgnoreTests[feedKind(sourceType)] || []).some(test => test(t))) return true;
   return false;
 }
 
@@ -846,24 +857,33 @@ function hasExdateMatch(exdateObj, candidateDate) {
 let lastCalendarCount = -1;
 async function refreshCalendarBackgroundCache() {
   try {
-    let famUrl = (process.env.CALENDAR_ICAL_URL || '').trim();
-    if (famUrl.includes('/calendar/embed') && famUrl.includes('src=')) {
-      const srcMatch = famUrl.match(/[?&]src=([^&]+)/);
-      if (srcMatch && srcMatch[1]) {
-        famUrl = `https://calendar.google.com/calendar/ical/${srcMatch[1]}/public/basic.ics`;
-      }
-    }
+    // a Google Calendar "embed" link works too: it's turned into the calendar's iCal link
+    const icsUrl = (u) => {
+      const src = u.includes('/calendar/embed') ? u.match(/[?&]src=([^&]+)/) : null;
+      return src && src[1] ? `https://calendar.google.com/calendar/ical/${src[1]}/public/basic.ics` : u;
+    };
+    const famUrl = icsUrl((process.env.CALENDAR_ICAL_URL || '').trim());
     const workUrl = (process.env.WORK_ICAL_URL || '').trim();
+    // 5.17: each person can have their own calendar and a work calendar too
+    const personFeeds = [];
+    for (const m of MEMBERS) {
+      const keys = personCalendarKeys(m.id);
+      const own = (process.env[keys.personal] || '').trim();
+      const work = (process.env[keys.work] || '').trim();
+      if (own) personFeeds.push({ url: icsUrl(own), type: `person:${m.id}`, label: `${m.name || m.id}'s calendar` });
+      if (work) personFeeds.push({ url: icsUrl(work), type: `work:${m.id}`, label: `${m.name || m.id}'s work calendar` });
+    }
 
     calendarHealth.error = null;
-    calendarHealth.configured = Boolean(famUrl || workUrl);
-    const [familyRaw, workRaw] = await Promise.all([
+    calendarHealth.configured = Boolean(famUrl || workUrl || personFeeds.length);
+    const [familyRaw, workRaw, ...personRaw] = await Promise.all([
       downloadAndParseIcs(famUrl, 'family calendar'),
-      downloadAndParseIcs(workUrl, 'work calendar')
+      downloadAndParseIcs(workUrl, 'work calendar'),
+      ...personFeeds.map(f => downloadAndParseIcs(f.url, f.label))
     ]);
     const familyData = familyRaw || {};
     const workData = workRaw || {};
-    calendarHealth.ok = calendarHealth.configured ? (familyRaw !== null && workRaw !== null) : null;
+    calendarHealth.ok = calendarHealth.configured ? (familyRaw !== null && workRaw !== null && personRaw.every(r => r !== null)) : null;
 
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -887,7 +907,7 @@ async function refreshCalendarBackgroundCache() {
       }
 
       function addInstance(ev, instStart, instEnd, isAllDay) {
-        const rawTitle = String(ev.summary || (sourceType === 'work' ? 'Work Meeting' : 'Busy')).trim();
+        const rawTitle = String(ev.summary || (feedKind(sourceType) === 'work' ? 'Work Meeting' : 'Busy')).trim();
         const durationMs = instEnd - instStart;
         const daySpan = isAllDay ? Math.max(1, Math.round(durationMs / 86400000)) : 1;
         const maxSpan = Math.min(daySpan, 14);
@@ -978,6 +998,7 @@ async function refreshCalendarBackgroundCache() {
 
     expandFeed(familyData, 'family');
     expandFeed(workData, 'work');
+    personFeeds.forEach((f, i) => expandFeed(personRaw[i] || {}, f.type));
 
     cachedExpandedEvents = instances;
     calendarHealth.events = instances.length;
@@ -1028,7 +1049,7 @@ function matchEventToCategories(title, description, location, sourceType, catego
     };
   };
 
-  const feedOwner = MEMBERS.find(m => m.sourceType && m.sourceType === sourceType);
+  const feedOwner = MEMBERS.find(m => m.id === feedPerson(sourceType)) || MEMBERS.find(m => m.sourceType && m.sourceType === sourceType);
   if (feedOwner) return single(feedOwner);
 
   const t = (title || '').trim();
@@ -1891,8 +1912,10 @@ music.start();
 const choresSection = setupRoutines(app, {
   db: () => db, householdId: () => householdId, liveData, choresOn, displays, people: () => peopleList(), profiles: () => displays.state.profiles
 });
+const calendarsSection = setupCalendars(app, { members: MEMBERS, dataDir: process.cwd(), requestRestart });
 const setupSections = setupExtras(app, {
   choresSection,
+  calendarsSection,
   updater, dataDir: process.cwd(), requestRestart, aiState: () => aiStatus, homeAssistant, displays, music, flights,
   parents: () => liveData.users.filter(u => String(u.role || '').toUpperCase() === 'PARENT' && u.name).map(u => ({ id: u.id, name: u.name }))
 });

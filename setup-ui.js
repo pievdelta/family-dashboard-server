@@ -35,21 +35,45 @@ async function qr(url) {
   return qrCache.get(url);
 }
 
-async function tile(a) {
-  return `<a class="app" href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${await qr(a.url)}" alt=""><b>${esc(a.name)}</b><small>${esc(a.note)}</small></a>`;
+// 5.17: one button per app; a click shows only that app's code (scanning the wrong one
+// from a row of codes was easy), then "Next" shows the pairing code for the phone.
+function appButton(a, kind) {
+  return `<button type="button" class="app" data-app="${esc(a.id)}" data-kind="${kind}"><b>${esc(a.name)}</b><small>${esc(a.note)}</small></button>`;
 }
 
-/** "Get the apps": store links with QR codes to scan with a phone. */
-export async function appsCard(serverUrl) {
-  const phones = (await Promise.all(APP_LINKS.phones.map(tile))).join('');
-  const tvs = (await Promise.all(APP_LINKS.tvs.map(tile))).join('');
+async function appPanel(a, kind, canPair) {
+  const next = kind === 'phone'
+    ? (canPair
+      ? '<button type="button" class="next" data-next="pair">Next: pair this device</button>'
+      : '<p class="muted small">Pairing opens once Firebase is set up (see First-time setup).</p>')
+    : '<p class="muted small">Next: open it on the TV. On the same Wi-Fi it finds this server by itself.</p>';
+  return `<div class="panel" data-for="${esc(a.id)}" hidden>
+    <h3>${esc(a.name)} <small class="muted">${esc(a.note)}</small></h3>
+    <img class="big" src="${await qr(a.url)}" alt="QR code for ${esc(a.name)}">
+    <p>Scan with ${kind === 'phone' ? 'the phone or tablet' : 'your phone'} to open the store page, or <a href="${esc(a.url)}" target="_blank" rel="noopener">open it here</a>.</p>
+    ${next}</div>`;
+}
+
+/** "Get the apps": a button per app; the store's QR code and then the pairing code in a box. */
+export async function appsCard(serverUrl, { canPair = true } = {}) {
+  const phones = APP_LINKS.phones.map(a => appButton(a, 'phone')).join('');
+  const tvs = APP_LINKS.tvs.map(a => appButton(a, 'tv')).join('');
+  const panels = (await Promise.all([
+    ...APP_LINKS.phones.map(a => appPanel(a, 'phone', canPair)),
+    ...APP_LINKS.tvs.map(a => appPanel(a, 'tv', canPair))
+  ])).join('');
   const tvPage = `${serverUrl}/tv`;
   return card('apps', null, 'Get the apps', `
-    <p class="muted">Scan a code with your phone's camera, or click it on this computer.</p>
+    <p class="muted">Pick the device to set up. You'll see just that app's code, then the pairing code.</p>
     <h3>Phones and tablets</h3><div class="apps">${phones}</div>
     <h3>TVs</h3><div class="apps">${tvs}
       <div class="app plain"><b>Any TV's web browser</b><small>LG, Samsung and other smart TVs: open <code>${esc(tvPage)}</code></small></div></div>
-    <p class="muted small">Roku and Fire TV find this server by themselves on the same Wi-Fi.</p>`, { open: true, note: 'Phones, tablets and TVs' });
+    <dialog id="app-box"><button type="button" class="close" aria-label="Close">&times;</button>${panels}
+      <div class="panel" data-for="pair" hidden><h3>Pair this device</h3>
+        <img class="big" alt="Pairing QR code"><p>In the app choose <b>Connect to your family dashboard</b> and scan this code, or type <b class="code"></b>.</p>
+        <p class="muted small">Works once, for the next <span class="mins"></span> minutes. The phone must be on this Wi-Fi.</p>
+        <button type="button" class="next quiet" data-next="pair">Show a new code</button></div>
+    </dialog>`, { open: true, note: 'Start here' });
 }
 
 /** The CSS and the little script that remembers which sections you opened. */
@@ -71,7 +95,14 @@ export const SETUP_CSS = `
   .app img { width:110px; height:110px; border-radius:8px; background:#fff; padding:4px; }
   .app b { font-size:15px; } .app small { font-size:12px; line-height:1.35; }
   .app.plain { justify-content:center; }
-  .app:hover { border-color:var(--green); }
+  button.app { font:inherit; cursor:pointer; min-height:72px; justify-content:center; }
+  .app:hover, button.app:focus-visible { border-color:var(--green); }
+  #app-box { border:1px solid var(--line); border-radius:16px; background:var(--card); color:var(--ink); max-width:420px; width:calc(100% - 32px); padding:22px; text-align:center; }
+  #app-box::backdrop { background:#0008; }
+  #app-box .close { position:absolute; right:10px; top:8px; background:none; border:0; color:var(--muted); font-size:26px; cursor:pointer; }
+  #app-box img.big { width:240px; height:240px; background:#fff; padding:8px; border-radius:12px; }
+  #app-box .code { font-size:22px; letter-spacing:.08em; }
+  #app-box h3 small { display:block; font-weight:400; font-size:13px; margin-top:2px; }
   .group-title { margin:22px 4px 4px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }`;
 
 export const SETUP_JS = `<script>
@@ -80,6 +111,29 @@ export const SETUP_JS = `<script>
   var saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
   var open = location.hash ? location.hash.slice(1) : '';
+  // the app box: one app's code, then the pairing code
+  var box = document.getElementById('app-box');
+  function show(id) {
+    box.querySelectorAll('.panel').forEach(function (p) { p.hidden = p.dataset.for !== id; });
+    if (!box.open) box.showModal();
+  }
+  function pair() {
+    fetch('/setup/code.json', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.qr) { alert(j.error || 'Pairing is not ready yet.'); return; }
+      var p = box.querySelector('[data-for="pair"]');
+      p.querySelector('img').src = j.qr;
+      p.querySelector('.code').textContent = j.code.slice(0, 3) + ' ' + j.code.slice(3);
+      p.querySelector('.mins').textContent = j.minutes;
+      show('pair');
+    });
+  }
+  if (box) {
+    document.querySelectorAll('button.app').forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.app); }); });
+    box.querySelectorAll('[data-next="pair"]').forEach(function (b) { b.addEventListener('click', pair); });
+    box.querySelector('.close').addEventListener('click', function () { box.close(); });
+    box.addEventListener('click', function (e) { if (e.target === box) box.close(); });
+    box.addEventListener('close', function () { if (box.querySelector('[data-for="pair"]').hidden === false) location.reload(); });
+  }
   document.querySelectorAll('details.card').forEach(function (d) {
     if (d.dataset.keep === '1') return;
     if (d.id === open) d.open = true;

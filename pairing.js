@@ -324,11 +324,19 @@ export function setupPairing(app, ctx) {
       qr = await QRCode.toDataURL(link, { margin: 1, width: 280 });
     }
     const extras = ctx.extras ? await ctx.extras(req) : [];
-    const apps = await appsCard(serverUrl);
+    const apps = await appsCard(serverUrl, { canPair: ready() });
     res.type('html').send(setupPage({ ...ctx, state, devices, pairing: p, qr, serverUrl, ready: ready(), extras, apps }));
   });
 
   app.post('/setup/code', homeOnly, (req, res) => { newCode(); res.redirect('/setup#pair'); });
+  // 5.17: the app box on the setup page asks for a code without leaving the page
+  app.post('/setup/code.json', homeOnly, async (req, res) => {
+    if (!ready()) return res.status(409).json({ error: 'Finish the first-time setup first.' });
+    const p = newCode();
+    const serverUrl = lanAddress(port);
+    const link = `familydash://pair?server=${encodeURIComponent(serverUrl)}&code=${p.code}`;
+    res.json({ code: p.code, qr: await QRCode.toDataURL(link, { margin: 1, width: 280 }), minutes: Math.round((p.expiresAt - Date.now()) / 60000), server: serverUrl });
+  });
   app.post('/setup/rules', homeOnly, async (req, res) => { await publishRules(); res.redirect('/setup#rules'); });
   app.post('/setup/recheck', homeOnly, async (req, res) => { state.rulesOk = null; await checkAll(); res.redirect('/setup'); });
   app.post('/setup/app-config', homeOnly, express_text_guard, (req, res) => {
@@ -448,17 +456,16 @@ function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, h
 
   const setupSteps = parts.splice(0);
   const setupDone = Boolean(db) && setupSteps.every(x => !x.includes('class="card attention'));
-  const top = [];
+  const top = [apps];
   if (ready) {
     top.push(step('pair', null, 'Pair a phone or tablet', pairing
       ? `<div class="pair"><img src="${qr}" alt="Pairing QR code"><div><p>In the app, choose <b>Connect to your family dashboard</b> and scan this code, or type:</p>
          <p class="code">${pairing.code.slice(0, 3)} ${pairing.code.slice(3)}</p>
          <p>Server: <code>${esc(serverUrl)}</code></p><p class="muted">Works once, for the next ${Math.max(1, Math.round((pairing.expiresAt - Date.now()) / 60000))} minutes. The phone must be on this Wi-Fi.</p></div></div>
          <form method="post" action="/setup/code"><button>Show a new code</button></form>`
-      : `<p>Each phone or tablet pairs once, on your home Wi-Fi. After that it works anywhere. Get the app first (below), then show a code here and scan it from the app.</p><form method="post" action="/setup/code"><button>Show a pairing code</button></form>`,
-      { open: true, note: devices.length ? `${devices.length} paired` : 'Start here' }));
+      : `<p>Each phone or tablet pairs once, on your home Wi-Fi. After that it works anywhere. Already have the app? Show a code here and scan it from the app. New phone? Pick it under <b>Get the apps</b> above.</p><form method="post" action="/setup/code"><button>Show a pairing code</button></form>`,
+      { open: false, note: devices.length ? `${devices.length} paired` : 'After the app' }));
   }
-  top.push(apps);
   if (ready) {
     parts.push(step('devices', devices.length ? true : null, `Paired devices (${devices.length})`, devices.length
       ? `<ul class="devices">${devices.sort((a, b) => (b.pairedAt || 0) - (a.pairedAt || 0)).map(d => `<li><span>${esc(d.name)} <small>${esc(d.kind)}, paired ${new Date(d.pairedAt || 0).toLocaleDateString()}</small></span>

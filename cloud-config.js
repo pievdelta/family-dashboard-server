@@ -16,6 +16,15 @@ import crypto from 'crypto';
 // Settings the app may set. Everything else in config.txt stays local.
 export const APP_SECRET_KEYS = ['CALENDAR_ICAL_URL', 'WORK_ICAL_URL', 'OPENWEATHER_KEY', 'ALPHAPORTAL_REFRESH_TOKEN', 'AI_PROVIDER', 'AI_API_KEY'];
 
+// 5.17: each person's own calendar link and work calendar link,
+// PERSON_ICAL_URL_MAYA and WORK_ICAL_URL_MAYA for the person with id "maya"
+export const PERSON_CALENDAR_KEY = /^(PERSON|WORK)_ICAL_URL_[A-Z0-9_]{1,40}$/;
+export const personKeyId = (id) => String(id || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 40);
+export const personCalendarKeys = (id) => ({ personal: `PERSON_ICAL_URL_${personKeyId(id)}`, work: `WORK_ICAL_URL_${personKeyId(id)}` });
+let peopleIds = [];
+/** The people in household.json, so their calendar links count as settings the app may set. */
+export function setCalendarPeople(ids) { peopleIds = ids.slice(); }
+
 const STATE_FILE = './.cloud-sync.json';
 
 function canonical(value) {
@@ -61,6 +70,9 @@ export function updateConfigFile(file, changes) {
 export function secretsSetNow() {
   const out = {};
   for (const k of APP_SECRET_KEYS) out[k] = Boolean(String(process.env[k] || '').trim());
+  for (const id of peopleIds) {
+    for (const k of Object.values(personCalendarKeys(id))) out[k] = Boolean(String(process.env[k] || '').trim());
+  }
   return out;
 }
 
@@ -138,7 +150,8 @@ export async function startCloudConfig({ db, householdId, householdFile, configF
     if (!doc.exists) return;
     const data = doc.data() || {};
     const changes = {};
-    for (const key of APP_SECRET_KEYS) {
+    for (const key of Object.keys(data)) {
+      if (!APP_SECRET_KEYS.includes(key) && !PERSON_CALENDAR_KEY.test(key)) continue;
       if (typeof data[key] === 'string') changes[key] = data[key].replace(/[\r\n]/g, '').trim();
     }
     try {
