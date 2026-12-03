@@ -41,10 +41,17 @@ works on Intel and Apple silicon Macs.
 For a Mac that lives by the TV, turn on automatic login so the server comes back
 after a power cut.
 
+## Web page
+
+`http://<server address>:3000/` is the family dashboard for a computer or phone browser:
+it fills the window, has a light and a dark theme (the gear button), and shows the
+calendar, weather, travel, chores and lists.
+
 ## Touch page for a tablet (like a Skylight)
 
-Open `http://<server address>:3000/` on an old iPad or any tablet on your home Wi-Fi to
-turn it into a wall or counter display. It's the TV page made for fingers: tap a card to
+Open `http://<server address>:3000/touch` on an old iPad or any tablet on your home Wi-Fi to
+turn it into a wall or counter display (the setup page lists it under Get the apps, for
+devices that can't install the app). It's the TV page made for fingers: tap a card to
 open it, **Menu** for every screen and whose view to show, and **Menu > Add an event**
 to add something to the family calendar (the tablet's own Calendar app saves it). Kids
 check off routine steps and chores by tapping them.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.18.2
+- The web page at "/" is back: the full-window layout for a computer or phone browser, with the light and dark themes. Small updates: with one person picked, the bus shows only when it's theirs (otherwise their next stop), and Travel lists today's stops.
+- The touch page moved to /touch, and the setup page lists it under Get the apps for tablets that can't install the app. Add it to the Home Screen from there.
+- App 2.12's "Use as wall display" opens /touch.
+
 ## 5.18.1
 - Touch page: a Settings button again, next to Menu: alert sounds, back to Today after a few minutes, full screen, and the server setup page. Settings is in the Menu on the TV page too.
 - The bus is live again on the touch page and the TV page: while it's on the road the page checks every 5 seconds and the maps move with it, without a reload.

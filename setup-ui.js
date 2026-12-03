@@ -65,7 +65,8 @@ export async function appsCard(serverUrl, { canPair = true } = {}) {
   const tvPage = `${serverUrl}/tv`;
   return card('apps', null, 'Get the apps', `
     <p class="muted">Pick the device to set up. You'll see just that app's code, then the pairing code.</p>
-    <h3>Phones and tablets</h3><div class="apps">${phones}</div>
+    <h3>Phones and tablets</h3><div class="apps">${phones}
+      <div class="app plain"><b>No app? Use the touch page</b><small>For an old iPad or any tablet on the wall: open <code>${esc(serverUrl)}/touch</code> in its browser and add it to the Home Screen</small></div></div>
     <h3>TVs</h3><div class="apps">${tvs}
       <div class="app plain"><b>Any TV's web browser</b><small>LG, Samsung and other smart TVs: open <code>${esc(tvPage)}</code></small></div></div>
     <dialog id="app-box"><button type="button" class="close" aria-label="Close">&times;</button>${panels}

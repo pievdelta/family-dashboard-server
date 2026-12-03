@@ -1719,6 +1719,8 @@ app.use('/web', express.static(WEB_DIR, { maxAge: '5m' }));
 app.get('/', (req, res) => res.sendFile(path.join(WEB_DIR, 'index.html')));
 // the TV page: Android TV, Fire TV, LG webOS, Samsung Tizen, or any browser on a TV
 app.get('/tv', (req, res) => res.sendFile(path.join(WEB_DIR, 'tv.html')));
+// 5.18.2: the touch page for a tablet on the wall (the TV page made for fingers); "/" is the web page again
+app.get('/touch', (req, res) => res.sendFile(path.join(WEB_DIR, 'touch.html')));
 
 // 5.18: "Add an event" on the touch page. It hands the tablet a one-event calendar file;
 // iPads and most Android tablets open their own "Add to Calendar" screen for it, which saves

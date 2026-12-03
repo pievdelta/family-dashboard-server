@@ -233,9 +233,12 @@ await test('server starts and answers', async () => {
     assert.equal(hello.app, 'family-dashboard');
     assert.match(hello.family || '', /^[0-9a-f]{16}$/, 'hello answers with a family tag, not the id');
     const page = await (await fetch(`${base}/`)).text();
-    assert.match(page, /web\/tv\.js/, 'the touch page is served');
+    assert.match(page, /web\/app\.js/, 'the web page is served at /');
+    assert.equal((await fetch(`${base}/web/app.js`)).status, 200);
+    const touchPage = await (await fetch(`${base}/touch`)).text();
+    assert.match(touchPage, /FD_TOUCH/, 'the touch page is at /touch');
     assert.equal((await fetch(`${base}/web/tv.js`)).status, 200);
-    assert.match(await (await fetch(`${base}/`)).text(), /FD_TOUCH/, 'the main page is the touch page');
+    assert.match(setup, /\/touch/, 'the apps card lists the touch page');
     const ics = await fetch(`${base}/api/event.ics?title=Soccer&who=Maya&date=2026-12-05&start=16:30&end=17:30&where=Lakeside%20Park`);
     assert.equal(ics.status, 200);
     const icsBody = await ics.text();

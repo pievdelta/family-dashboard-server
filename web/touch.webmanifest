@@ -1,0 +1,29 @@
+{
+  "name": "Family Dashboard (touch)",
+  "short_name": "Family",
+  "description": "The family's day on a tablet: tap a card to open it.",
+  "start_url": "/touch",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B1611",
+  "theme_color": "#0B1611",
+  "icons": [
+    {
+      "src": "/web/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/web/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/web/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
