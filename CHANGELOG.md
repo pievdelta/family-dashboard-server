@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.18.1
+- Touch page: a Settings button again, next to Menu: alert sounds, back to Today after a few minutes, full screen, and the server setup page. Settings is in the Menu on the TV page too.
+- The bus is live again on the touch page and the TV page: while it's on the road the page checks every 5 seconds and the maps move with it, without a reload.
+- Touch page: the tap that starts the music on an iPad also does what you tapped.
+
 ## 5.18.0
 
 - **Today's stops.** Pick a person on a TV and their Today shows every place they need to be today: a map with numbered stops (and H for home), the next stop's leave-by time in large type, and the drive to it. The Travel screen lists every stop with its leave-by time. Stops come from today's events that have a street address; online meetings and work-calendar events stay off. Each drive starts from home, or from the stop before when they go straight on. Needs Roku 4.6.2 or the TV page.

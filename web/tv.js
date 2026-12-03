@@ -45,6 +45,9 @@
   // whose view this screen shows ("all" or a person), and whether its music is muted: this screen's own
   var person = store('fd-person') || 'all';
   var muted = store('fd-mute') === '1';
+  // 5.18.1: this screen's settings (the touch page has a Settings button)
+  var soundOn = store('fd-sound') !== '0';
+  var idleHome = store('fd-idle') !== '0';
   var demo = qs.get('demo') === '1';
 
   // ---- helpers ---------------------------------------------------------------------------------
@@ -81,7 +84,7 @@
     if (peekWx) q.set('wx', peekWx);
     return fetch('/api/dashboard?' + q.toString(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); })
-      .then(function (d) { data = d; nowPlaying = d.music || null; lastOk = Date.now(); problem = null; checked = {}; render(); showAlerts(); syncMusic(); })
+      .then(function (d) { data = d; nowPlaying = d.music || null; lastOk = Date.now(); problem = null; checked = {}; render(); showAlerts(); syncMusic(); refreshFullMap(); })
       .catch(function (e) { problem = e.message; if (!data) render(); else renderFoot(); });
   }
 
@@ -157,6 +160,7 @@
       var pc = person === 'all' ? '' : personColor(person);
       tabs.className = 'homebar';
       tabs.innerHTML = '<div class="stab f menu" data-f="menu" data-menu="1">Menu</div>' +
+        (touch ? '<div class="stab f menu" data-f="settings" data-settings="1">Settings</div>' : '') +
         (people().length ? '<div class="stab f pill' + (person === 'all' ? '' : ' sel') + '" data-f="person" data-person="next"' + (pc ? ' style="background:' + pc + '"' : '') + '>' +
           (person === 'all' ? '<span class="dim">Showing</span> Everyone' : esc(personName(person)) + ' only') + '</div>' : '');
       return;
@@ -829,6 +833,7 @@
       items = sections().map(function (s) { return { k: 'section', v: s, label: NAMES[s] }; });
       if (people().length) items.push({ k: 'people', v: '', label: 'Showing: ' + (person === 'all' ? 'Everyone' : personName(person)) });
       if (touch) items.push({ k: 'event', v: '', label: '+ Add an event' });
+      items.push({ k: 'settings', v: '', label: 'Settings' });
     }
     layer.innerHTML = '<div class="fdmenu"><h2>' + (page === 'people' ? 'Show on Today' : 'Go to') + '</h2>' + items.map(function (it, i) {
       return '<div class="mi f" data-f="mi-' + i + '" data-mk="' + it.k + '" data-mv="' + esc(it.v) + '">' + (it.color ? '<i style="background:' + it.color + '"></i>' : '') + esc(it.label) + '</div>';
@@ -844,6 +849,42 @@
     if (k === 'section') return go(v, null);
     if (k === 'person') { setPerson(v); render(); return; }
     if (k === 'event') return openAddEvent();
+    if (k === 'settings') return openSettings();
+    if (k === 'set') return changeSetting(v);
+  }
+
+  // ---- 5.18.1: this screen's settings: sounds, back to Today, full screen, the setup page -------------
+  function canFull() { var el = document.documentElement; return Boolean(el.requestFullscreen || el.webkitRequestFullscreen); }
+  function openSettings() {
+    menuOpen = true;
+    layer.className = 'sheet'; layer.hidden = false;
+    var items = [
+      { v: 'sound', label: 'Alert sounds: ' + (soundOn ? 'On' : 'Off') },
+      { v: 'idle', label: 'Back to Today after 3 minutes: ' + (idleHome ? 'On' : 'Off') }
+    ];
+    if (touch && canFull()) items.push({ v: 'full', label: (document.fullscreenElement || document.webkitFullscreenElement) ? 'Leave full screen' : 'Full screen' });
+    if (touch) items.push({ v: 'setup', label: 'Server setup page' });
+    layer.innerHTML = '<div class="fdmenu"><h2>Settings</h2>' + items.map(function (it, i) {
+      return '<div class="mi f" data-f="set-' + i + '" data-mk="set" data-mv="' + it.v + '">' + esc(it.label) + '</div>';
+    }).join('') + '<p>' + esc((data && data.serverVersion ? 'Server ' + data.serverVersion + '  ·  ' : '') + (touch ? 'Tap outside to close' : 'OK  Change     BACK  Close')) + '</p>' +
+      (touch ? '<p>Wall tablet tip: add this page to the home screen, and turn off auto-lock in the tablet\'s display settings so it stays on.</p>' : '') + '</div>';
+    setFocus(focusables(layer)[0] || null);
+    renderFoot();
+  }
+  function changeSetting(v) {
+    if (v === 'sound') { soundOn = !soundOn; store('fd-sound', soundOn ? '1' : '0'); if (soundOn) beep(); }
+    if (v === 'idle') { idleHome = !idleHome; store('fd-idle', idleHome ? '1' : '0'); }
+    if (v === 'setup') { location.href = '/setup'; return; }
+    if (v === 'full') {
+      var el = document.documentElement;
+      if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+      setTimeout(openSettings, 400);
+      return;
+    }
+    openSettings();
+    var again = layer.querySelector('[data-mv="' + v + '"]');
+    if (again) setFocus(again);
   }
 
   // ---- 5.18: add an event from a tablet: the tablet's own calendar adds it --------------------------
@@ -935,20 +976,26 @@
     return '<svg class="route" width="' + (m.width || 1920) + '" height="' + (m.height || 1080) + '"><polyline fill="none" stroke="#F4EFE6" stroke-opacity=".8" stroke-width="4" stroke-dasharray="12 10" points="' +
       pts.map(function (p) { return p.x + ',' + p.y; }).join(' ') + '"/></svg>';
   }
-  function loadMap(el, who, w, h, full) {
+  // quiet: a refresh of a map already showing; on a problem it keeps the old one
+  function loadMap(el, who, w, h, full, quiet) {
     var q = new URLSearchParams({ zoom: 'auto', w: String(Math.round(w)), h: String(Math.round(h)) });
     if (who) q.set('who', who);
     return fetch('/api/map/full?' + q.toString(), { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'No map yet.'); return j; }); })
-      .then(function (m) { paintMap(el, m, full); return m; })
-      .catch(function (e) { el.innerHTML = '<div class="empty" style="padding:40px">' + esc(e.message) + '</div>'; return null; });
+      .then(function (m) { if (document.body.contains(el)) paintMap(el, m, full); return m; })
+      .catch(function (e) { if (!quiet) el.innerHTML = '<div class="empty" style="padding:40px">' + esc(e.message) + '</div>'; return null; });
   }
+  function busLive() { return Boolean(data && data.bus && data.bus.isActive); }
   var paneMapFor = null;
   function afterRender() {
     var pm = $('#paneMap');
     if (pm) {
       var who = currentSub() || '';
-      if (paneMapFor && paneMapFor.who === who && paneMapFor.html) pm.innerHTML = paneMapFor.html;
-      else loadMap(pm, who, pm.offsetWidth, pm.offsetHeight).then(function () { paneMapFor = { who: who, html: pm.innerHTML }; });
+      var cached = paneMapFor && paneMapFor.who === who && paneMapFor.html;
+      if (cached) pm.innerHTML = paneMapFor.html;
+      // 5.18.1: while the bus is on the road the map is drawn again, so its pin moves
+      if (!cached || (busLive() && Date.now() - paneMapFor.at > 4000)) {
+        loadMap(pm, who, pm.offsetWidth, pm.offsetHeight, false, Boolean(cached)).then(function (m) { if (m) paneMapFor = { who: who, html: pm.innerHTML, at: Date.now() }; });
+      }
     } else paneMapFor = null;
     applyScroll();
     restoreFocus();
@@ -968,6 +1015,14 @@
       });
     }
     renderFoot();
+  }
+  // 5.18.1: the big map follows the bus
+  function refreshFullMap() {
+    var fm = $('#fullMap');
+    if (!fm || layer.hidden || !busLive()) return;
+    loadMap(fm, currentSub() || '', 1920, 1080, true, true).then(function (m) {
+      if (m && $('#fmHead')) $('#fmHead').innerHTML = '<div>' + esc(m.title || 'Map') + '</div><b>' + esc(m.status || '') + '</b><div>' + esc(m.detail || '') + '</div>';
+    });
   }
   var pickFor = null;
   function openPicker(chore) {
@@ -1004,7 +1059,7 @@
     var el = $('#alert'), c = css(a.colorHex);
     el.innerHTML = '<div class="bar" style="background:' + c + '"></div><div class="eb" style="color:' + c + '">' + esc(String(a.kind || 'Alert').toUpperCase()) + '</div><b class="one">' + esc(a.title) + '</b><div class="dt one">' + esc(a.detail || '') + '</div>';
     el.hidden = false;
-    if (a.sound) beep();
+    if (a.sound && soundOn) beep();
     clearTimeout(alertTimer);
     alertTimer = setTimeout(function () { el.hidden = true; }, 20000);
   }
@@ -1025,7 +1080,7 @@
     audio.muted = muted;
     musicOn = true; musicBlocked = false;
     var p = audio.play();
-    if (p && p.catch) p.catch(function () { musicOn = false; musicBlocked = true; renderFoot(); toast('Music is playing. Press OK to hear it on this TV.'); }); // the TV wants a key press first
+    if (p && p.catch) p.catch(function () { musicOn = false; musicBlocked = true; renderFoot(); toast(touch ? 'Music is playing. Tap anywhere to hear it here.' : 'Music is playing. Press OK to hear it on this TV.'); }); // the TV wants a key press first
   }
   function stopMusic() {
     musicOn = false; musicBlocked = false; quietSince = 0;
@@ -1143,12 +1198,14 @@
 
   function ok() {
     // the TV wanted a key press before playing sound: this press is that, and nothing else
-    if (musicBlocked) { startMusic(); renderFoot(); return; }
+    // on the touch page the tap that starts the music still does what was tapped
+    if (musicBlocked) { startMusic(); renderFoot(); if (!touch) return; }
     var el = current();
     if (!el) return;
     if (pickFor && el.getAttribute('data-kid')) return markDone(pickFor, el.getAttribute('data-kid'));
     if (el.getAttribute('data-mk')) return menuChoose(el);
     if (el.getAttribute('data-menu')) return openMenu();
+    if (el.getAttribute('data-settings')) return openSettings();
     if (el.getAttribute('data-person')) return nextPerson();
     if (el.getAttribute('data-np')) return toggleMute();
     if (el.getAttribute('data-home')) return go('home');
@@ -1193,7 +1250,7 @@
     var idle = nav.view === 'home' && layer.hidden && Date.now() - lastKey > 30000;
     if (idle !== document.body.classList.contains('idle')) { document.body.classList.toggle('idle', idle); renderFoot(); }
     // a few minutes without the remote: back to Home
-    if (Date.now() - lastKey > 3 * 60000 && (nav.view !== 'home' || !layer.hidden)) { closeLayer(); peekWx = null; go('home'); }
+    if (idleHome && Date.now() - lastKey > 3 * 60000 && (nav.view !== 'home' || !layer.hidden)) { closeLayer(); peekWx = null; go('home'); }
   }
 
   document.addEventListener('keydown', function (e) {
@@ -1272,8 +1329,10 @@
 
   // ---- go ------------------------------------------------------------------------------------------
   render();
-  load();
-  setInterval(load, 15000);
+  // 5.18.1: every 5 seconds while the bus is on the road, otherwise every 15, like the old touch page
+  var loadTimer = null;
+  function nextLoad() { clearTimeout(loadTimer); loadTimer = setTimeout(function () { load().then(nextLoad, nextLoad); }, busLive() ? 5000 : 15000); }
+  load().then(nextLoad, nextLoad);
   setInterval(function () { renderClock(); idleCheck(); }, 1000);
   setInterval(function () { if (data && nav.view === 'home' && layer.hidden) { render(); } }, 60000); // "in 25 min" keeps counting down
 })();
