@@ -41,12 +41,21 @@ works on Intel and Apple silicon Macs.
 For a Mac that lives by the TV, turn on automatic login so the server comes back
 after a power cut.
 
-## Web dashboard
+## Touch page for a tablet (like a Skylight)
 
-Open `http://<server address>:3000/` in any browser on your home network: a tablet on
-the wall, a laptop, or a phone. It shows the same Today, calendar, weather, travel and
-chores screens as the TV, and kids can tap a chore to check it off. On a tablet, use
-**Add to Home Screen** so it opens full screen, and turn off auto-lock to keep it on.
+Open `http://<server address>:3000/` on an old iPad or any tablet on your home Wi-Fi to
+turn it into a wall or counter display. It's the TV page made for fingers: tap a card to
+open it, **Menu** for every screen and whose view to show, and **Menu > Add an event**
+to add something to the family calendar (the tablet's own Calendar app saves it). Kids
+check off routine steps and chores by tapping them.
+
+- On an iPad: Safari, then Share > **Add to Home Screen**, and open it from there for full
+  screen. iPadOS 16.4 and later keep the screen awake on their own; on older iPads set
+  Settings > Display & Brightness > **Auto-Lock** to Never. Guided Access (Settings >
+  Accessibility) keeps it from leaving the page.
+- Works back to iPads on iOS 12 (2013 and later).
+- The Family Dashboard app on Android and iPhone/iPad can do this too: **Use as wall display**
+  (app 2.12) shows this page full screen and keeps the screen on.
 
 ## The TV page (any smart TV)
 

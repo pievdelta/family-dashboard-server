@@ -233,8 +233,15 @@ await test('server starts and answers', async () => {
     assert.equal(hello.app, 'family-dashboard');
     assert.match(hello.family || '', /^[0-9a-f]{16}$/, 'hello answers with a family tag, not the id');
     const page = await (await fetch(`${base}/`)).text();
-    assert.match(page, /web\/app\.js/, 'web dashboard page is served');
-    assert.equal((await fetch(`${base}/web/app.js`)).status, 200);
+    assert.match(page, /web\/tv\.js/, 'the touch page is served');
+    assert.equal((await fetch(`${base}/web/tv.js`)).status, 200);
+    assert.match(await (await fetch(`${base}/`)).text(), /FD_TOUCH/, 'the main page is the touch page');
+    const ics = await fetch(`${base}/api/event.ics?title=Soccer&who=Maya&date=2026-12-05&start=16:30&end=17:30&where=Lakeside%20Park`);
+    assert.equal(ics.status, 200);
+    const icsBody = await ics.text();
+    assert.match(icsBody, /SUMMARY:Maya: Soccer/);
+    assert.match(icsBody, /DTSTART:20261205T163000/);
+    assert.equal((await fetch(`${base}/api/event.ics?date=2026-12-05`)).status, 400);
     const peek = await (await fetch(`${base}/api/dashboard?who=nobody&wx=grandma`)).json();
     assert.equal(peek.selectedWxLoc, 'grandma', 'web can look at another city');
     const after = await (await fetch(`${base}/api/dashboard`)).json();

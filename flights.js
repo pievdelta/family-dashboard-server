@@ -435,6 +435,8 @@ export function createFlights({
       kind: x.kind,
       pickup: x.pickup,
       who: whoOf(x),
+      // 5.18: who is on it (or meeting it), so a TV shows it only on their own Today
+      people: x.members.slice(),
       colorHex: x.kind === 'client' ? '0x7DD3FCFF' : member ? memberColor(member) : '0xE8623CFF',
       eventTitle: x.ev.title,
       phase: ph,

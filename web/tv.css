@@ -245,3 +245,67 @@ body.idle #wx.on { box-shadow: none; }
 .problem { position: absolute; left: 310px; top: 200px; width: 1100px; height: 500px; background: var(--card); border-radius: 18px; padding: 48px 56px; }
 .problem b { display: block; font-size: 44px; margin-bottom: 20px; }
 .problem p { font-size: 30px; color: var(--text2); margin: 0; }
+
+/* ---- 5.18: Menu, whose view, the now-playing card ------------------------------------------- */
+#tabs.homebar { top: 76px; }
+#tabs .stab.menu { background: var(--raised); color: var(--text); }
+#tabs .stab.pill { background: var(--card); color: var(--text); margin-left: 16px; }
+#tabs .stab.pill.sel { color: var(--ink); }
+#tabs .stab.pill::after, #tabs .stab.menu::after { display: none; }
+#tabs .stab.pill .dim { color: var(--text3); margin-right: 8px; }
+#tabs .stab.menu.on, #tabs .stab.pill.on { box-shadow: 0 0 0 6px var(--text); }
+body.idle #tabs .stab.on { box-shadow: none; }
+#wx.np .art { position: absolute; left: 12px; top: 12px; width: 64px; height: 64px; border-radius: 10px; object-fit: cover; }
+#wx.np .nt { position: absolute; left: 90px; right: 18px; top: 10px; line-height: 36px; font-size: 26px; font-weight: 700; }
+#wx.np .na { position: absolute; left: 90px; right: 18px; top: 46px; line-height: 32px; font-size: 22px; color: var(--text3); }
+#wx.np .wide { left: 24px; }
+
+/* ---- 5.18: routines --------------------------------------------------------------------------- */
+.tile .r.step .box { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--text3); margin-right: 16px; flex: none; text-align: center; line-height: 26px; font-size: 20px; font-weight: 700; color: var(--ink); }
+.tile .r.step.done .box { background: var(--good); border-color: var(--good); }
+.tile .r.step.done .x { color: var(--text3); }
+.tile .r.step .k { color: var(--text2); font-weight: 400; }
+.item.step .box { border-radius: 50%; }
+
+/* ---- 5.18: Today's stops ------------------------------------------------------------------------ */
+.smapwrap { position: absolute; left: 0; right: 0; top: 20px; display: flex; justify-content: center; }
+.smap { position: relative; overflow: hidden; border-radius: 12px; background: #1a2a22; }
+.smap img { position: absolute; display: block; }
+.smap .wash { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(11,22,17,.12); }
+.smap .spin { position: absolute; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; border: 3px solid var(--text); text-align: center; line-height: 32px; font-size: 20px; font-weight: 700; box-shadow: 0 3px 10px rgba(0,0,0,.5); }
+.stopstext { position: absolute; left: 0; right: 0; }
+.stopstext .eb { position: absolute; left: 32px; right: 32px; top: 0; height: 34px; line-height: 34px; font-size: 24px; font-weight: 700; }
+.stopstext .st { position: absolute; left: 32px; right: 32px; top: 36px; height: 36px; line-height: 36px; font-size: 28px; }
+.stopstext .big { position: absolute; left: 32px; right: 32px; top: 76px; height: 60px; line-height: 60px; font-size: 44px; font-weight: 700; }
+.stopstext .ft { position: absolute; left: 32px; right: 32px; top: 138px; height: 34px; line-height: 34px; font-size: 24px; color: var(--text3); }
+.stopsmap { display: flex; align-items: center; justify-content: center; background: var(--card); }
+.stoplist .sr { display: flex; align-items: center; height: 64px; font-size: 30px; border-bottom: 1px solid var(--line); }
+.stoplist .sr b { width: 44px; font-size: 30px; }
+.stoplist .sr .tm { width: 150px; color: var(--text2); font-size: 26px; font-weight: 700; }
+.stoplist .sr .x { flex: 1; }
+.stoplist .sr .lb { margin-left: 12px; font-size: 26px; font-weight: 700; color: var(--text2); white-space: nowrap; }
+.stoplist .sr.next .lb { color: var(--warn); }
+.stoplist .sr.done .x, .stoplist .sr.done .lb { color: var(--text3); }
+
+/* ---- 5.18: the Menu and the add-event form ---------------------------------------------------- */
+.fdmenu { position: absolute; right: 96px; top: 150px; width: 600px; background: var(--card); border-radius: 18px; padding: 30px 26px 18px; }
+.fdmenu h2 { margin: 0 0 16px 14px; font-size: 36px; }
+.fdmenu .mi { display: flex; align-items: center; height: 64px; padding: 0 18px; border-radius: 14px; font-size: 30px; font-weight: 700; }
+.fdmenu .mi i { width: 18px; height: 18px; border-radius: 50%; margin-right: 16px; }
+.fdmenu .mi.on { background: var(--raised); box-shadow: 0 0 0 4px var(--text); }
+.fdmenu p { margin: 14px 0 0 18px; font-size: 22px; color: var(--text3); }
+.addev { left: 560px; right: auto; width: 800px; top: 120px; }
+.addev label { display: block; font-size: 24px; color: var(--text2); margin: 0 14px 14px; }
+.addev input, .addev select { display: block; width: 100%; margin-top: 6px; height: 64px; font-size: 30px; padding: 0 16px; border-radius: 12px; border: 2px solid var(--line); background: var(--raised); color: var(--text); font-family: inherit; -webkit-appearance: none; }
+.addev .two { display: flex; }
+.addev .two > * { flex: 1; }
+.addev button { height: 68px; margin: 8px 14px; border-radius: 14px; border: 0; font-size: 28px; font-weight: 700; background: var(--accent); color: var(--text); font-family: inherit; }
+.addev button.ghost { background: var(--raised); }
+
+/* ---- 5.18: the touch page (an old iPad or tablet on the wall) ------------------------------------ */
+body.touch .f { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+body.touch .tile.on, body.touch .f.ring.on, body.touch #wx.on, body.touch .item.f.on, body.touch .chip.on, body.touch .stab.on, body.touch #tabs .stab.on { box-shadow: none; }
+body.touch .stab.on { background: none; }
+body.touch #tabs .stab.menu { background: var(--raised); }
+body.touch .fdmenu .mi.on { box-shadow: none; }
+body.touch #hint .d { font-size: 24px; }

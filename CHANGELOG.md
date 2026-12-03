@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.18.0
+
+- **Today's stops.** Pick a person on a TV and their Today shows every place they need to be today: a map with numbered stops (and H for home), the next stop's leave-by time in large type, and the drive to it. The Travel screen lists every stop with its leave-by time. Stops come from today's events that have a street address; online meetings and work-calendar events stay off. Each drive starts from home, or from the stop before when they go straight on. Needs Roku 4.6.2 or the TV page.
+- **Only their own bus and flights.** With a person picked, the school bus shows only for kids who ride it, and a flight only for the people on it or meeting it. Everyone still sees everything.
+- **The TV page caught up with the Roku.** Routines with streaks (check steps off on the Chores screen), each person's view (Menu or the person button; each TV keeps its own), the now-playing card where the weather is (OK mutes just that TV), Today's stops, and a Menu button.
+- **The main web page is now a touch page** for an old iPad or a tablet on the wall: the same screens as the TV page, made for fingers. Tap a card to open it; Menu for every screen. **Menu > Add an event** hands the tablet's own Calendar app the event to save, with the person's name in the title. On iPadOS 16.4 and later it keeps the screen awake by itself. Works back to iPads on iOS 12. The old web dashboard is gone.
+- Address lookups and drive times are saved and reused (OpenStreetMap's free services ask apps to go easy), and an address that can't be found isn't asked about again for six hours.
+
 ## 5.17.0
 
 - **Everyone can be picked on a TV.** A parent whose own work calendar is set up (like Sam in the example) was left off the list of people, so they couldn't be picked on the TV at all. Now everyone in household.json can be.

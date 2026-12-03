@@ -1,7 +1,7 @@
 {
   "name": "Family Dashboard",
   "short_name": "Family",
-  "description": "Your family's calendar, weather, travel and chores at a glance.",
+  "description": "Your family's calendar, routines, chores, lists and travel at a glance.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

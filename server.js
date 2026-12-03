@@ -1188,9 +1188,14 @@ function isPhysicalLocation(locStr) {
   return true;
 }
 
+// OpenStreetMap's address search allows about one request a second: space them out,
+// and don't ask again for six hours about an address it couldn't find
+const geocodeMisses = new Map();
+let geocodeNextAt = 0;
 async function geocodeAddress(addressStr) {
   const key = addressStr.toLowerCase().trim();
   if (geocodeCache.has(key)) return geocodeCache.get(key);
+  if (Date.now() - (geocodeMisses.get(key) || 0) < 6 * 3600000) return null;
 
   for (const m of (householdConfig.members || [])) {
     if (m.primaryDestination && key.includes(m.primaryDestination.name.toLowerCase())) {
@@ -1205,6 +1210,9 @@ async function geocodeAddress(addressStr) {
     const hint = String(householdConfig.home?.geocodeHint || '').trim();
     const needsHint = hint && !addressStr.toLowerCase().includes(hint.split(',').pop().trim().toLowerCase());
     const q = encodeURIComponent(needsHint ? `${addressStr}, ${hint}` : addressStr);
+    const wait = geocodeNextAt - Date.now();
+    geocodeNextAt = Math.max(Date.now(), geocodeNextAt) + 1100;
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
     const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`, {
       headers: { 'User-Agent': `FamilyDashboard/${SERVER_VERSION} (home server)` }
     });
@@ -1217,16 +1225,24 @@ async function geocodeAddress(addressStr) {
       }
     }
   } catch (e) {}
+  geocodeMisses.set(key, Date.now());
   return null;
 }
 
 async function getDriveRoute(destLat, destLon) {
-  const key = `${destLat.toFixed(4)},${destLon.toFixed(4)}`;
+  return getDriveRouteBetween(HOME_LAT, HOME_LON, destLat, destLon);
+}
+
+// The drive between any two places (5.18: Today's stops chains them). The free
+// OpenStreetMap router has no traffic, so a route stays good for hours: reuse it.
+async function getDriveRouteBetween(fromLat, fromLon, destLat, destLon) {
+  const key = `${fromLat.toFixed(4)},${fromLon.toFixed(4)}>${destLat.toFixed(4)},${destLon.toFixed(4)}`;
   const cached = routeCache.get(key);
-  if (cached && (Date.now() - cached.time) < 600000) return cached.data;
+  if (cached && (Date.now() - cached.time) < 6 * 3600000) return cached.data;
+  if (routeCache.size > 2000) routeCache.clear();
 
   try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${HOME_LON},${HOME_LAT};${destLon},${destLat}?overview=false`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${fromLon},${fromLat};${destLon},${destLat}?overview=false`;
     const res = await fetch(url, { headers: { 'User-Agent': `FamilyDashboard/${SERVER_VERSION}` } });
     if (res.ok) {
       const json = await res.json();
@@ -1242,15 +1258,95 @@ async function getDriveRoute(destLat, destLon) {
   } catch (e) {}
 
   const R = 3958.8;
-  const dLat = ((destLat - HOME_LAT) * Math.PI) / 180;
-  const dLon = ((destLon - HOME_LON) * Math.PI) / 180;
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos((HOME_LAT * Math.PI) / 180) * Math.cos((destLat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  const dLat = ((destLat - fromLat) * Math.PI) / 180;
+  const dLon = ((destLon - fromLon) * Math.PI) / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos((fromLat * Math.PI) / 180) * Math.cos((destLat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
   const miles = (R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.3).toFixed(1);
   const mins = Math.max(3, Math.round(Number(miles) * 2.2));
   return { mins, miles, label: `${mins} mins (${miles} mi)` };
 }
 
 let cachedTransportMembers = [];
+
+// ---- Today's stops (5.18) ---------------------------------------------------------------
+// Every place a person has to be today, from their events with a real address, in time
+// order, with the drive to each (from home, or from the stop before when they go straight
+// on) and when to leave. Work-calendar events stay off: meetings at the office aren't trips.
+const MAX_STOPS = 6;
+async function todaysStops(mCfg, categories, nowMs) {
+  const today = toNyIsoDate(new Date(nowMs));
+  const evs = cachedExpandedEvents
+    .filter(ev => !ev.isAllDay && ev.isoDate === today && isPhysicalLocation(ev.location)
+      && !flights.isFlightEvent(ev) && feedKind(ev.sourceType) !== 'work'
+      && (ev.endMs || ev.startMs) > nowMs - 3 * 3600000
+      && matchEventToCategories(ev.title, ev.description, ev.location, ev.sourceType, categories).memberKeys.includes(mCfg.id))
+    .sort((a, b) => a.startMs - b.startMs)
+    .slice(0, MAX_STOPS);
+  const out = [];
+  let prev = null;
+  for (const ev of evs) {
+    const at = await geocodeAddress(ev.location);
+    if (!at) continue;
+    // straight on from the last stop when it ends within two hours of this one
+    const fromPrev = prev && prev.endMs <= ev.startMs && ev.startMs - prev.endMs < 2 * 3600000;
+    const route = fromPrev
+      ? await getDriveRouteBetween(prev.lat, prev.lon, at.lat, at.lon)
+      : await getDriveRoute(at.lat, at.lon);
+    const leaveByMs = ev.startMs - (route.mins + 10) * 60000;
+    const stop = {
+      n: out.length + 1,
+      title: ev.title,
+      time: ev.timeLabel,
+      location: ev.location,
+      lat: at.lat,
+      lon: at.lon,
+      startMs: ev.startMs,
+      endMs: ev.endMs || ev.startMs,
+      driveMins: route.mins,
+      driveMiles: route.miles,
+      from: fromPrev ? 'last stop' : 'home',
+      leaveBy: nyTimeLblFmt.format(new Date(leaveByMs)),
+      leaveByMs,
+      done: (ev.endMs || ev.startMs) < nowMs
+    };
+    out.push(stop);
+    prev = stop;
+  }
+  return out;
+}
+
+// A 3 x 3 tile map that fits every point, and where each one sits on it (pins in the
+// same 510-wide units as the other maps: 170 per tile).
+function fitMap(points) {
+  const px = (lat, lon, z) => {
+    const n = 256 * Math.pow(2, z);
+    const r = (lat * Math.PI) / 180;
+    return { x: ((lon + 180) / 360) * n, y: ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n };
+  };
+  let z = 16;
+  for (; z > 9; z--) {
+    const ps = points.map(p => px(p.lat, p.lon, z));
+    const w = Math.max(...ps.map(p => p.x)) - Math.min(...ps.map(p => p.x));
+    const h = Math.max(...ps.map(p => p.y)) - Math.min(...ps.map(p => p.y));
+    if (w <= 440 && h <= 440) break;
+  }
+  const ps = points.map(p => px(p.lat, p.lon, z));
+  const cx = (Math.max(...ps.map(p => p.x)) + Math.min(...ps.map(p => p.x))) / 2;
+  const cy = (Math.max(...ps.map(p => p.y)) + Math.min(...ps.map(p => p.y))) / 2;
+  const x0 = Math.floor(cx / 256) - 1, y0 = Math.floor(cy / 256) - 1;
+  const k = 510 / 768;
+  const at = (p) => ({ x: Math.round((p.x - x0 * 256) * k), y: Math.round((p.y - y0 * 256) * k) });
+  return { z, x0, y0, home: at(ps[0]), pins: ps.slice(1).map(at) };
+}
+
+function stopsMapTiles(sm, hostHeader) {
+  if (!sm) return null;
+  const tiles = [];
+  for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+    tiles.push(`http://${hostHeader}/api/tile?type=osm&z=${sm.z}&x=${sm.x0 + dx}&y=${sm.y0 + dy}`);
+  }
+  return { tiles, home: sm.home, pins: sm.pins, serverSize: 510 };
+}
 let cachedNextImminentEventTrip = null;
 
 async function refreshTransportBackgroundCache() {
@@ -1324,6 +1420,7 @@ async function refreshTransportBackgroundCache() {
       }
 
       const activeMode = activeModeFor(mCfg);
+      const stops = await todaysStops(mCfg, categories, nowMs);
 
       updatedMembers.push({
         id: mCfg.id,
@@ -1341,7 +1438,9 @@ async function refreshTransportBackgroundCache() {
         primaryLon: dest.lon,
         busStatus: mCfg.hasBus ? latestBusCoords.status : 'Car Commute',
         busEta: mCfg.hasBus ? latestBusCoords.eta : primaryRoute.label,
-        nextEventTrip
+        nextEventTrip,
+        stops,
+        stopsMap: stops.length ? fitMap([{ lat: HOME_LAT, lon: HOME_LON }, ...stops]) : null
       });
     }
 
@@ -1621,6 +1720,39 @@ app.get('/', (req, res) => res.sendFile(path.join(WEB_DIR, 'index.html')));
 // the TV page: Android TV, Fire TV, LG webOS, Samsung Tizen, or any browser on a TV
 app.get('/tv', (req, res) => res.sendFile(path.join(WEB_DIR, 'tv.html')));
 
+// 5.18: "Add an event" on the touch page. It hands the tablet a one-event calendar file;
+// iPads and most Android tablets open their own "Add to Calendar" screen for it, which saves
+// it to the family's calendar on that device. Times are the tablet's own local time.
+app.get('/api/event.ics', homeOnlyApi, (req, res) => {
+  const q = req.query || {};
+  const clean = (v, n) => String(v || '').replace(/[\r\n]+/g, ' ').trim().slice(0, n);
+  const icsText = (v) => v.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,');
+  const title = clean(q.title, 80), who = clean(q.who, 40), where = clean(q.where, 120);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : '';
+  const t = (v) => (/^\d{2}:\d{2}$/.test(v) ? v : '');
+  const start = t(q.start), end = t(q.end);
+  if (!title || !date) return res.status(400).type('text').send('An event needs a name and a day.');
+  const d = date.replace(/-/g, '');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Family Dashboard//EN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+    `UID:${crypto.randomUUID()}@family-dashboard`, `DTSTAMP:${stamp}`];
+  if (start) {
+    lines.push(`DTSTART:${d}T${start.replace(':', '')}00`);
+    const endT = end && end > start ? end : `${String(Math.min(23, Number(start.slice(0, 2)) + 1)).padStart(2, '0')}${start.slice(2)}`;
+    lines.push(`DTEND:${d}T${endT.replace(':', '')}00`);
+  } else {
+    const next = new Date(`${date}T12:00:00Z`); next.setUTCDate(next.getUTCDate() + 1);
+    lines.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next.toISOString().slice(0, 10).replace(/-/g, '')}`);
+  }
+  // a name in the title is how the dashboard knows whose event it is on the family calendar
+  lines.push(`SUMMARY:${icsText(who ? `${who}: ${title}` : title)}`);
+  if (where) lines.push(`LOCATION:${icsText(where)}`);
+  lines.push('END:VEVENT', 'END:VCALENDAR');
+  res.set('Content-Type', 'text/calendar; charset=utf-8');
+  res.set('Content-Disposition', 'inline; filename="event.ics"');
+  res.send(lines.join('\r\n') + '\r\n');
+});
+
 // music for the TVs (server 5.12, optional): the stream, AirPlay's cover picture, and play/pause/skip
 app.get('/api/music/stream.mp3', homeOnly, (req, res) => music.stream(req, res));
 app.get('/api/music/art', homeOnly, (req, res) => music.art(req, res));
@@ -1728,7 +1860,8 @@ app.get('/api/dashboard', (req, res) => {
 
       return {
         ...m,
-        ...getBusMapTiles(targetLat, targetLon, zoom, hostHeader)
+        ...getBusMapTiles(targetLat, targetLon, zoom, hostHeader),
+        stopsMap: stopsMapTiles(m.stopsMap, hostHeader)
       };
     });
 
@@ -1742,6 +1875,8 @@ app.get('/api/dashboard', (req, res) => {
       homeBusPayload = {
         ...latestBusCoords,
         riders: busRiders.map(m => m.name),
+        // 5.18: who rides it, so a TV shows it only on their own Today
+        riderIds: busRiders.map(m => m.id),
         ...mapGrid
       };
     } else if (cachedNextImminentEventTrip) {

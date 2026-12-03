@@ -8,12 +8,19 @@
 // or radar shows it full screen, Back goes Home. Music the server is playing (Spotify or
 // AirPlay) plays here too when this TV's layout allows it.
 //
+// Since server 5.18 the same page is also the touch page ("/") for an old iPad or a tablet on
+// the wall: tap a card to open it, Menu for every screen, whose view to show, and adding an
+// event. It has routines, Today's stops and the now-playing card like the Roku app 4.6.2.
+//
 // Written for older TV browsers too (LG webOS and Samsung Tizen from about 2019): no
 // optional chaining, no CSS grid or flex gap.
 (function () {
   'use strict';
 
   var W = 1920, H = 1080;
+  // 5.18: the same page runs as the touch page ("/") for an old iPad or tablet on the wall
+  var touch = Boolean(window.FD_TOUCH);
+  if (touch) document.body.classList.add('touch');
   var $ = function (s) { return document.querySelector(s); };
   var stage = $('#stage'), screenEl = $('#screen'), layer = $('#layer');
   var qs = new URLSearchParams(location.search);
@@ -32,8 +39,12 @@
   var tvId = qs.get('tv') || store('fd-tv-id');
   if (!tvId) { tvId = 'tv-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); store('fd-tv-id', tvId); }
   var ua = navigator.userAgent;
-  var model = qs.get('model') || (/Web0S|webOS/i.test(ua) ? 'LG TV' : /Tizen/i.test(ua) ? 'Samsung TV' : /AFT|Fire ?TV/i.test(ua) ? 'Fire TV' : /Android/i.test(ua) ? 'Android TV' : 'TV browser');
-  var kind = qs.get('kind') || (/Android/i.test(ua) ? 'android-tv' : 'tv-page');
+  var model = qs.get('model') || (touch ? (/iPad|Macintosh/i.test(ua) ? 'iPad' : /Android/i.test(ua) ? 'Android tablet' : 'Tablet') :
+    /Web0S|webOS/i.test(ua) ? 'LG TV' : /Tizen/i.test(ua) ? 'Samsung TV' : /AFT|Fire ?TV/i.test(ua) ? 'Fire TV' : /Android/i.test(ua) ? 'Android TV' : 'TV browser');
+  var kind = qs.get('kind') || (touch ? 'touch-page' : /Android/i.test(ua) ? 'android-tv' : 'tv-page');
+  // whose view this screen shows ("all" or a person), and whether its music is muted: this screen's own
+  var person = store('fd-person') || 'all';
+  var muted = store('fd-mute') === '1';
   var demo = qs.get('demo') === '1';
 
   // ---- helpers ---------------------------------------------------------------------------------
@@ -66,7 +77,7 @@
   // ---- data from the server --------------------------------------------------------------------
   var data = null, lastOk = 0, problem = null, peekWx = null;
   function load() {
-    var q = new URLSearchParams({ tv: tvId, tvKind: kind, tvModel: model });
+    var q = new URLSearchParams({ tv: tvId, tvKind: kind, tvModel: model, who: person });
     if (peekWx) q.set('wx', peekWx);
     return fetch('/api/dashboard?' + q.toString(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); })
@@ -81,7 +92,7 @@
   var NAMES = { calendar: 'Calendar', weather: 'Weather', travel: 'Travel', chores: 'Chores', lists: 'Lists', home: 'Smart home' };
   // which section (and chip) a Home tile opens
   var OPENS = { next: ['calendar', 'agenda'], today: ['calendar', 'agenda'], weather: ['weather', null], travel: ['travel', null],
-    chores: ['chores', null], todos: ['lists', 'todos'], groceries: ['lists', 'groceries'], meals: ['lists', 'meals'], home: ['home', null] };
+    chores: ['chores', null], routine: ['chores', null], todos: ['lists', 'todos'], groceries: ['lists', 'groceries'], meals: ['lists', 'meals'], home: ['home', null] };
   function layout() {
     return data && data.layout ? data.layout : { cards: ['next', 'today', 'weather', 'travel', 'chores', 'todos', 'groceries', 'meals', 'home'], sections: SECTIONS.slice(), music: true };
   }
@@ -139,10 +150,19 @@
     wx.innerHTML = '<img alt="" src="' + wxImg(w.iconCode || w.condition) + '"><div class="t">' + esc(w.temp != null ? Math.round(w.temp) + '°' : '--') + '</div>' +
       '<div class="c one">' + esc(w.condition || '') + '</div><div class="p one">' + esc(city) + '</div>';
     // section tabs, right-aligned next to the weather (not on Home)
+    if (npOn()) paintNowPlaying(wx);
     var tabs = $('#tabs');
-    if (nav.view === 'home') { tabs.innerHTML = ''; return; }
-    tabs.className = sections().length >= 6 ? 'tight' : '';
-    tabs.innerHTML = sections().map(function (s) {
+    if (nav.view === 'home') {
+      // 5.18: Menu, and whose view this is (tap or OK for the next person)
+      var pc = person === 'all' ? '' : personColor(person);
+      tabs.className = 'homebar';
+      tabs.innerHTML = '<div class="stab f menu" data-f="menu" data-menu="1">Menu</div>' +
+        (people().length ? '<div class="stab f pill' + (person === 'all' ? '' : ' sel') + '" data-f="person" data-person="next"' + (pc ? ' style="background:' + pc + '"' : '') + '>' +
+          (person === 'all' ? '<span class="dim">Showing</span> Everyone' : esc(personName(person)) + ' only') + '</div>' : '');
+      return;
+    }
+    tabs.className = (sections().length >= 6 ? 'tight' : '') + (touch ? ' withtoday' : '');
+    tabs.innerHTML = (touch ? '<div class="stab f" data-f="tab-today" data-home="1">Today</div>' : '') + sections().map(function (s) {
       return '<div class="stab f' + (s === nav.view ? ' sel' : '') + '" data-f="tab-' + s + '" data-section="' + s + '">' + NAMES[s] + '</div>';
     }).join('');
   }
@@ -150,16 +170,17 @@
   // ---- Home: the Roku's tiles, laid out from this TV's cards --------------------------------------
   // "Next up" and "Today" take the left column like the Roku (1060 px); the rest stack on the
   // right (648 px). Four or more of those make the left column narrower and the right two columns.
-  var WEIGHT = { travel: 250, weather: 238, chores: 286, todos: 286, groceries: 250, meals: 250, home: 250 };
+  var WEIGHT = { routine: 330, travel: 250, weather: 238, chores: 286, todos: 286, groceries: 250, meals: 250, home: 250 };
+  function weight(c) { return c === 'travel' && person !== 'all' ? 470 : WEIGHT[c] || 260; }
   function homeBoxes(cards) {
     var GAP = 18, HT = 810, FULL = 1728, boxes = [];
     var left = cards.filter(function (c) { return c === 'next' || c === 'today'; });
     var right = cards.filter(function (c) { return c !== 'next' && c !== 'today'; }).slice(0, 8);
     var stack = function (list, x, y, w, h) {
-      var sum = 0; list.forEach(function (c) { sum += WEIGHT[c] || 260; });
+      var sum = 0; list.forEach(function (c) { sum += weight(c); });
       var room = h - GAP * (list.length - 1), yy = y;
       list.forEach(function (c, i) {
-        var hh = i === list.length - 1 ? y + h - yy : Math.round(room * (WEIGHT[c] || 260) / sum);
+        var hh = i === list.length - 1 ? y + h - yy : Math.round(room * weight(c) / sum);
         boxes.push({ id: c, x: x, y: yy, w: w, h: hh });
         yy += hh + GAP;
       });
@@ -184,7 +205,12 @@
 
   function homeScreen() {
     // cards this page doesn't draw yet (like the Roku's routines) are left out
-    var cards = layout().cards.filter(function (c) { return OPENS[c] && (c !== 'home' || arr(data.home).length); });
+    // chores with nothing open step aside so the travel card gets the room (like the Roku)
+    var cards = layout().cards.filter(function (c) {
+      if (c === 'routine') return routineList().length > 0;
+      if (c === 'chores') return data.choresEnabled !== false && arr(data.chores).length > 0;
+      return OPENS[c] && (c !== 'home' || arr(data.home).length);
+    });
     return homeBoxes(cards).map(function (b) {
       var o = OPENS[b.id], open = o && canOpen(o[0]);
       var attrs = open ? ' f" data-f="tile-' + b.id + '" data-go="' + b.id + '"' : '"';
@@ -273,14 +299,16 @@
     }
     if (b.id === 'travel') {
       var bus = d.bus || {}, trip = soonestTrip(), eb2, st = '', big = '', ft = '', ebc = 'var(--text3)', bigc = '', ftc = '';
-      var fNow = arr(d.flights).filter(function (f) {
+      var busOn = bus.isActive && busForPerson(bus);
+      var me = person !== 'all' ? travelerFor(person) : null, myStops = stopsOf(me), nx = nextStop(myStops);
+      var fNow = arr(d.flights).filter(flightForPerson).filter(function (f) {
         if (f.phase === 'cancelled' && f.kind === 'family') return true;
         if (f.phase === 'air' || f.phase === 'taxiing') return true;
         if (f.kind !== 'family') return false;
         var soon = f.leaveBy ? f.leaveBy.ms - Date.now() < 3 * 3600000 : f.departs.ms && f.departs.ms - Date.now() < 4 * 3600000;
         return (soon && f.phase !== 'arrived') || (f.phase === 'landed' && f.arrives.ms && Date.now() - f.arrives.ms < 45 * 60000);
       })[0];
-      if (!bus.isActive && fNow) {
+      if (!busOn && fNow) {
         eb2 = (fNow.kind === 'client' ? 'CLIENT FLIGHT' : fNow.pickup ? 'PICKUP' : 'FLIGHT') + (fNow.who ? '  ·  ' + fNow.who.toUpperCase() : ''); ebc = css(fNow.colorHex);
         st = join([fNow.code, (fNow.from.code || '?') + ' \u2192 ' + (fNow.to.code || '?'), fNow.status]);
         if (fNow.phase === 'air' || fNow.phase === 'taxiing') { big = 'Lands ' + fNow.arrives.time; ft = join([fNow.arrives.terminal ? 'Terminal ' + fNow.arrives.terminal : '', fNow.arrives.gate ? 'Gate ' + fNow.arrives.gate : '', fNow.leaveBy && fNow.leaveBy.kind === 'pickup' ? 'leave by ' + fNow.leaveBy.time : '']); }
@@ -292,19 +320,21 @@
           if (rem <= 15) { bigc = 'var(--warn)'; ftc = 'var(--warn)'; }
         } else { big = 'Departs ' + fNow.departs.time; ft = join([fNow.departs.terminal ? 'Terminal ' + fNow.departs.terminal : '', fNow.departs.gate ? 'Gate ' + fNow.departs.gate : '']); }
         if (fNow.phase === 'delayed') bigc = bigc || 'var(--warn)';
-      } else if (bus.isActive) {
+      } else if (busOn) {
         var riders = arr(bus.riders).map(function (x) { return String(x).toUpperCase(); });
         eb2 = 'BUS' + (riders.length && riders.length <= 2 ? '  ·  ' + riders.join(' & ') : ''); ebc = 'var(--good)';
         st = bus.status || ''; big = bus.distanceLabel || bus.eta || '';
         if (bus.distanceFt != null && bus.distanceFt <= 2000) bigc = 'var(--good)';
         ft = trip ? 'Next trip: leave by ' + trip.leaveBy : bus.lastUpdated ? 'Position as of ' + bus.lastUpdated : '';
+      } else if (nx) {
+        return stopsTile(b, me, myStops, nx);
       } else if (trip) {
         eb2 = 'NEXT TRIP' + (trip.who ? '  ·  ' + trip.who.toUpperCase() : ''); ebc = 'var(--accent)';
         st = join([trip.title, trip.time, trip.loc]); big = 'Leave by ' + trip.leaveBy;
         ft = trip.remain <= 0 ? join([trip.drive, 'time to go']) : join([trip.drive, inText(trip.remain)]);
         if (trip.remain <= 15) { bigc = 'var(--warn)'; ftc = 'var(--warn)'; }
       } else {
-        var mem = arr(get(d, 'transport.members', [])).filter(function (x) { return x.primaryName; })[0];
+        var mem = me && me.primaryName ? me : arr(get(d, 'transport.members', [])).filter(function (x) { return x.primaryName; })[0];
         if (mem) { eb2 = 'USUAL TRIP  ·  ' + String(mem.name || '').toUpperCase(); st = 'To ' + mem.primaryName; big = mem.primaryDriveLabel || ''; ft = 'No trips with an address in the next day'; }
         else { eb2 = 'TRAVEL'; st = 'No trips coming up.'; }
       }
@@ -332,6 +362,7 @@
         (ch.length ? ch.slice(0, fit1).map(function (x) { return '<div class="r"><span class="x one">' + esc(x.title) + '</span><span class="k">' + esc(reward(x.displayReward)) + '</span></div>'; }).join('')
           : '<div class="empty">All caught up. Nothing open right now.</div>') + '</div>';
     }
+    if (b.id === 'routine') return routineTile(b);
     if (b.id === 'todos') {
       t = get(d, 'lists.todos', {});
       var all = arr(t.today).concat(arr(t.anytime));
@@ -385,6 +416,7 @@
       if (!mm) return;
       var mins = (Number(mm[1]) % 12 + (mm[3].toUpperCase() === 'P' ? 12 : 0)) * 60 + Number(mm[2]);
       if (mins < nowMin - 10) return;
+      if (person !== 'all' && String(m.id).toLowerCase() !== person) return;
       if (!best || mins < best.mins) best = { mins: mins, remain: mins - nowMin, leaveBy: t.leaveBy, title: t.eventTitle, time: t.eventTime, loc: t.location, drive: t.driveLabel, who: title(m.name) };
     });
     return best;
@@ -544,6 +576,15 @@
       html = '<div class="lbl">USUAL TRIP</div><div style="font-size:36px;font-weight:700">' + esc(m.primaryName || 'No trips coming up') + '</div><div style="font-size:28px;color:var(--text2);margin-top:8px">' + esc(m.primaryDriveLabel || '') + '</div>';
     }
     if (m.scheduleNote) html += '<div style="font-size:26px;color:var(--text3);margin-top:24px">' + esc(m.scheduleNote) + '</div>';
+    // 5.18: a day with stops lists them all, and the map shows them
+    var list = stopsOf(m);
+    if (list.length && !(m.hasBus && String(m.activeMode).toUpperCase() !== 'CAR' && bus.isActive)) {
+      html = '<div class="lbl" style="color:' + css(m.colorHex) + '">TODAY\'S STOPS</div><div class="stoplist">' + list.map(function (s2) {
+        return '<div class="sr' + (s2.done ? ' done' : '') + (s2.next ? ' next' : '') + '"><b style="color:' + (s2.done ? 'var(--text3)' : css(m.colorHex)) + '">' + s2.n + '</b><span class="tm">' + esc(niceTime(s2.time)) + '</span><span class="x one">' + esc(s2.title) + '</span><span class="lb">' + esc(s2.done ? 'Done' : 'Leave ' + niceTime(s2.leaveBy)) + '</span></div>';
+      }).join('') + '</div>';
+      return '<div class="split"><div class="card"><h3>' + esc(title(m.name || '')) + '</h3>' + html + '</div>' +
+        '<div class="map stopsmap" id="stopsPane">' + stopsMapHtml(m, list, 820) + '</div></div>';
+    }
     return '<div class="split"><div class="card"><h3>' + esc(title(m.name || '')) + '</h3>' + html + '</div>' +
       '<div class="map f ring" data-f="map" data-full="map" id="paneMap"><div class="empty" style="padding:40px">Loading the map...</div></div></div>';
   }
@@ -555,9 +596,22 @@
       return '<div class="item f" data-f="chore-' + esc(c.id) + '" data-chore="' + esc(c.id) + '"><span class="x one">' + esc(c.title) + '</span>' + (c.assignedTo ? '<small>' + esc(nameOf(c.assignedTo)) + '</small>' : '') + '<span class="r">' + esc(reward(c.displayReward)) + '</span></div>';
     };
     var mine = ch.filter(function (c) { return c.assignedTo; }), b = ch.filter(function (c) { return !c.assignedTo; });
+    // 5.18: routine steps first (the picked kid's day, or each kid's current part); OK checks one off
+    var steps = routineSteps(), stepIds = {};
+    steps.forEach(function (x) { stepIds[x.id] = true; });
+    mine = mine.filter(function (c) { return !stepIds[c.id]; });
+    if (person !== 'all') {
+      var just = kids.filter(function (k) { return String(k.memberId || k.id).toLowerCase() === person || String(k.id).toLowerCase() === person; });
+      if (just.length) kids = just;
+    }
+    var stepRow = function (x) {
+      var tag = x.done ? 'Done' : x.pending ? 'Waiting' : niceTime(clock12(x.time)) || x.part;
+      return '<div class="item f step' + (x.done ? ' checked' : '') + '" data-f="step-' + esc(x.id) + '" data-step="' + esc(x.id) + '"><span class="box">' + (x.done ? '&#10003;' : '') + '</span><span class="x one">' + esc(x.title + (person === 'all' ? ' (' + title(x.whoName) + ')' : '') + (x.optional ? ' (extra)' : '')) + '</span><span class="r" style="color:' + (x.done ? 'var(--good)' : 'var(--text2)') + '">' + esc(tag) + '</span></div>';
+    };
     return '<div class="scroll"><div class="scroll-inner">' +
+      (steps.length ? '<div class="lbl">ROUTINE  ·  ' + (touch ? 'TAP' : 'OK') + ' TO CHECK OFF</div><div class="list">' + steps.map(stepRow).join('') + '</div><div style="height:18px"></div>' : '') +
       '<div class="kids">' + kids.map(function (k) { return '<div class="kid"><i style="background:' + css(k.colorHex) + '"></i>' + esc(title(k.name)) + '<small>' + esc(k.earnedLabel || ((k.earnedPoints || 0) + ' points')) + '</small></div>'; }).join('') + '</div>' +
-      '<div class="lbl">CHORES  ·  OK WHEN IT\'S DONE</div><div class="list">' + (mine.map(item).join('') || '<div class="empty">All caught up.</div>') + '</div>' +
+      '<div class="lbl">CHORES  ·  ' + (touch ? 'TAP' : 'OK') + ' WHEN IT\'S DONE</div><div class="list">' + (mine.map(item).join('') || '<div class="empty">All caught up.</div>') + '</div>' +
       '<div class="lbl" style="margin-top:18px">BOUNTIES  ·  ANY KID, FIRST ONE DONE EARNS IT</div><div class="list">' + (b.map(item).join('') || '<div class="empty">No bounties right now.</div>') + '</div>' +
       '</div></div>';
   }
@@ -606,10 +660,224 @@
     }).join('') || '<div class="empty">Nothing picked from Home Assistant yet.</div>') + '</div>';
   }
 
+  // ---- 5.18: people, routines, Today's stops, the now-playing card ---------------------------------
+  function people() {
+    var p = arr(data && data.people);
+    if (p.length) return p.map(function (x) { return { id: String(x.memberId).toLowerCase(), name: x.name, kid: Boolean(x.kid), color: x.colorHex }; });
+    return arr(get(data || {}, 'transport.members', [])).map(function (m) { return { id: String(m.id).toLowerCase(), name: title(m.name), kid: false, color: m.colorHex }; });
+  }
+  function personName(id) { var p = people().filter(function (x) { return x.id === id; })[0]; return p ? title(p.name) : title(id); }
+  function personColor(id) {
+    var p = people().filter(function (x) { return x.id === id; })[0];
+    if (p && p.color) return css(p.color);
+    var m = travelerFor(id);
+    return m ? css(m.colorHex) : 'var(--accent)';
+  }
+  function setPerson(id) {
+    if (id === person) return;
+    person = id; store('fd-person', id);
+    nav.scroll = 0;
+    toast(id === 'all' ? 'Showing everyone' : 'Showing ' + personName(id));
+    load();
+  }
+  function nextPerson() {
+    var ids = ['all'].concat(people().map(function (x) { return x.id; })), i = ids.indexOf(person);
+    setPerson(ids[(i + 1) % ids.length]);
+  }
+
+  function travelerFor(id) {
+    return arr(get(data || {}, 'transport.members', [])).filter(function (m) { return String(m.id).toLowerCase() === id; })[0] || null;
+  }
+  function busForPerson(bus) {
+    if (person === 'all') return true;
+    var ids = arr(bus.riderIds);
+    if (ids.length) return ids.some(function (x) { return String(x).toLowerCase() === person; });
+    return arr(bus.riders).some(function (x) { return String(x).toLowerCase() === personName(person).toLowerCase(); });
+  }
+  function flightForPerson(f) {
+    if (person === 'all') return true;
+    if (f.kind === 'client') return false;
+    var ids = arr(f.people);
+    if (ids.length) return ids.some(function (x) { return String(x).toLowerCase() === person; });
+    return String(f.who || '').toLowerCase().indexOf(personName(person).toLowerCase()) >= 0;
+  }
+  function stopsOf(m) {
+    var seen = false;
+    return arr(m && m.stops).map(function (s) {
+      var o = {}; for (var k in s) o[k] = s[k];
+      o.next = !s.done && !seen; if (o.next) seen = true;
+      return o;
+    });
+  }
+  function nextStop(list) { return list.filter(function (s) { return s.next; })[0] || null; }
+  // the server's fitted 3 x 3 map, drawn at any size, with numbered pins (and H for home)
+  function stopsMapHtml(m, list, size) {
+    var sm = m && m.stopsMap; if (!sm) return '';
+    var cell = size / 3, k = size / (sm.serverSize || 510), col = css(m.colorHex);
+    var html = arr(sm.tiles).map(function (t, i) {
+      return '<img alt="" src="' + esc(t) + '" style="position:absolute;left:' + (i % 3) * cell + 'px;top:' + Math.floor(i / 3) * cell + 'px;width:' + (cell + 1) + 'px;height:' + (cell + 1) + 'px">';
+    }).join('') + '<div class="wash"></div>';
+    var pin = function (x, y, label, bg, fg) {
+      return '<b class="spin" style="left:' + Math.round(x * k) + 'px;top:' + Math.round(y * k) + 'px;background:' + bg + ';color:' + fg + '">' + label + '</b>';
+    };
+    if (sm.home) html += pin(sm.home.x, sm.home.y, 'H', 'var(--raised)', 'var(--text)');
+    arr(sm.pins).forEach(function (p, i) {
+      var s = list[i]; if (!s) return;
+      html += pin(p.x, p.y, s.n, s.done ? 'var(--text3)' : s.next ? 'var(--warn)' : col, 'var(--ink)');
+    });
+    return '<div class="smap" style="width:' + size + 'px;height:' + size + 'px">' + html + '</div>';
+  }
+  function stopsTile(b, m, list, nx) {
+    var col = css(m.colorHex), left = list.filter(function (s) { return !s.done; }).length;
+    var now = new Date(), rem;
+    if (nx.leaveByMs) rem = Math.round((nx.leaveByMs - now.getTime()) / 60000);
+    else {
+      var mm = /^(\d{1,2}):(\d{2})\s*([AP])M/i.exec(String(nx.leaveBy || ''));
+      rem = mm ? (Number(mm[1]) % 12 + (mm[3].toUpperCase() === 'P' ? 12 : 0)) * 60 + Number(mm[2]) - (now.getHours() * 60 + now.getMinutes()) : 60;
+    }
+    var ft = join([nx.driveMins + ' min drive', rem > 0 ? inText(rem) : 'time to go', left > 1 ? (left - 1) + ' more' : '']);
+    var size = Math.max(0, Math.min(b.w - 48, b.h - 210, 480));
+    var warn = rem <= 15 ? ' style="color:var(--warn)"' : '';
+    return (size >= 180 ? '<div class="smapwrap" style="height:' + size + 'px">' + stopsMapHtml(m, list, size) + '</div>' : '') +
+      '<div class="stopstext' + (size >= 180 ? ' below' : '') + '" style="top:' + (size >= 180 ? size + 30 : 18) + 'px">' +
+      '<div class="eb one" style="color:' + col + '">TODAY\'S STOPS  ·  ' + esc(String(m.name || '').toUpperCase()) + '</div>' +
+      '<div class="st one">' + esc(join([nx.n + '. ' + nx.title, niceTime(nx.time)])) + '</div>' +
+      '<div class="big one"' + warn + '>Leave by ' + esc(niceTime(nx.leaveBy)) + '</div><div class="ft one"' + warn + '>' + esc(ft) + '</div></div>';
+  }
+
+  function routineList() {
+    if (!data || data.choresEnabled === false) return [];
+    return arr(data.routines).filter(function (r) { return arr(r.parts).length; });
+  }
+  function routinePart(r) { var p = arr(r.parts); return p.filter(function (x) { return x.id === r.current; })[0] || p[0]; }
+  function partDone(p) { return (p.done || 0) >= (p.total || 0); }
+  function routineTile(b) {
+    var rs = routineList(), rows = '', head, note = '', good = false, fit = rowsFit(b);
+    if (rs.length === 1) {
+      var p = routinePart(rs[0]);
+      head = p.id === 'today' ? 'Today\'s steps' : p.label + ' routine';
+      good = partDone(p);
+      note = good ? 'All done' : p.done + ' of ' + p.total;
+      if (p.streak > 1) note += '  ·  ' + p.streak + ' days';
+      arr(p.items).slice(0, fit).forEach(function (it) {
+        rows += '<div class="r step' + (it.done ? ' done' : '') + '"><span class="box">' + (it.done ? '&#10003;' : '') + '</span><span class="x one">' + esc(it.title + (it.optional ? ' (extra)' : '')) + '</span>' +
+          '<span class="k">' + esc(it.pending ? 'Waiting for OK' : it.done || it.optional ? '' : niceTime(clock12(it.time))) + '</span></div>';
+      });
+    } else {
+      head = (routinePart(rs[0]) || {}).label + ' routines';
+      good = rs.every(function (r) { return partDone(routinePart(r)); });
+      note = good ? 'All done' : '';
+      rs.slice(0, fit).forEach(function (r) {
+        var p = routinePart(r), ok = partDone(p);
+        rows += '<div class="r step' + (ok ? ' done' : '') + '"><span class="box">' + (ok ? '&#10003;' : '') + '</span><span class="d">' + esc(title(r.name)) + '</span><span class="x one">' + esc(ok ? 'All done' : p.done + ' of ' + p.total + ' done') + '</span><span class="k" style="color:var(--good)">' + esc(p.streak > 1 ? p.streak + ' days' : '') + '</span></div>';
+      });
+    }
+    return '<div class="head"><b>' + esc(head) + '</b><span' + (good ? ' style="color:var(--good)"' : '') + '>' + esc(note) + '</span></div><div class="rows">' + rows + '</div>';
+  }
+  function clock12(t) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); if (!m) return '';
+    var h = Number(m[1]); return ((h + 11) % 12 + 1) + ':' + m[2] + (h < 12 ? ' AM' : ' PM');
+  }
+  // routine steps for the Chores screen: the picked kid's whole day, or every kid's current part
+  function routineSteps() {
+    var out = [];
+    routineList().forEach(function (r) {
+      var parts = person === 'all' ? [routinePart(r)] : [routinePart(r)].concat(arr(r.parts).filter(function (p) { return p !== routinePart(r); }));
+      parts.forEach(function (p) {
+        arr(p.items).forEach(function (it) { out.push({ id: it.id, title: it.title, who: r.userId, whoName: r.name, part: p.label, time: it.time, done: it.done, pending: it.pending, optional: it.optional, amount: it.amount || 0 }); });
+      });
+    });
+    return out;
+  }
+  function stepAction(id) {
+    var st = routineSteps().filter(function (x) { return String(x.id) === id; })[0];
+    if (!st) return;
+    if (st.pending) return toast('That one is waiting for a parent\'s OK.');
+    if (st.done && st.amount > 0) return toast('Already done today. A parent can change it in the app.');
+    var undo = Boolean(st.done);
+    fetch('/api/chores/' + encodeURIComponent(st.id) + '/' + (undo ? 'undo' : 'done'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberId: String(st.who).toLowerCase() }) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'That didn\'t save.'); return j; }); })
+      .then(function (j) { toast(undo ? 'Unchecked.' : j.streak > 1 ? 'Nice job, ' + title(st.whoName) + '! ' + j.streak + ' days in a row.' : 'Nice job, ' + title(st.whoName) + '!'); load(); })
+      .catch(function (e) { toast(e.message); });
+  }
+
+  function npOn() { return Boolean(nowPlaying && nowPlaying.playing && (nowPlaying.title || nowPlaying.sourceName) && layout().music !== false && nav.view === 'home'); }
+  function paintNowPlaying(wx) {
+    var np = nowPlaying, art = np.art || '';
+    wx.className = 'f np'; wx.setAttribute('data-f', 'np'); wx.setAttribute('data-np', 'mute'); wx.removeAttribute('data-go');
+    wx.innerHTML = (art ? '<img class="art" alt="" src="' + esc(art) + '">' : '') +
+      '<div class="nt one' + (art ? '' : ' wide') + '">' + esc(np.title || 'Playing from ' + np.sourceName) + '</div>' +
+      '<div class="na one' + (art ? '' : ' wide') + '"' + (muted ? ' style="color:var(--warn)"' : '') + '>' + esc(muted ? (touch ? 'Muted here  ·  tap to play' : 'Muted on this TV  ·  OK to play') : np.artist || np.sourceName || '') + '</div>';
+  }
+  function toggleMute() {
+    muted = !muted; store('fd-mute', muted ? '1' : '0');
+    audio.muted = muted;
+    toast(muted ? 'Music muted here. The other TVs keep playing.' : 'Music is back on here.');
+    if (!muted && !musicOn && wantMusic()) startMusic();
+    renderHeader(); restoreFocus();
+  }
+
+  // ---- 5.18: Menu: the screens, whose view, and on the touch page, adding an event ---------------------
+  var menuOpen = false;
+  function openMenu(page) {
+    menuOpen = true;
+    layer.className = 'sheet'; layer.hidden = false;
+    var items;
+    if (page === 'people') {
+      items = [{ k: 'person', v: 'all', label: 'Everyone' }].concat(people().map(function (p) { return { k: 'person', v: p.id, label: title(p.name), color: css(p.color, '') }; }));
+    } else {
+      items = sections().map(function (s) { return { k: 'section', v: s, label: NAMES[s] }; });
+      if (people().length) items.push({ k: 'people', v: '', label: 'Showing: ' + (person === 'all' ? 'Everyone' : personName(person)) });
+      if (touch) items.push({ k: 'event', v: '', label: '+ Add an event' });
+    }
+    layer.innerHTML = '<div class="fdmenu"><h2>' + (page === 'people' ? 'Show on Today' : 'Go to') + '</h2>' + items.map(function (it, i) {
+      return '<div class="mi f" data-f="mi-' + i + '" data-mk="' + it.k + '" data-mv="' + esc(it.v) + '">' + (it.color ? '<i style="background:' + it.color + '"></i>' : '') + esc(it.label) + '</div>';
+    }).join('') + '<p>' + (touch ? 'Tap outside to close' : 'OK  Open     BACK  Close') + '</p></div>';
+    var sel = page === 'people' ? layer.querySelector('[data-mv="' + person + '"]') : null;
+    setFocus(sel || focusables(layer)[0] || null);
+    renderFoot();
+  }
+  function menuChoose(el) {
+    var k = el.getAttribute('data-mk'), v = el.getAttribute('data-mv');
+    if (k === 'people') return openMenu('people');
+    menuOpen = false; closeLayer();
+    if (k === 'section') return go(v, null);
+    if (k === 'person') { setPerson(v); render(); return; }
+    if (k === 'event') return openAddEvent();
+  }
+
+  // ---- 5.18: add an event from a tablet: the tablet's own calendar adds it --------------------------
+  // The page hands over a small calendar file; iPads and most Android tablets then show their
+  // own "Add to Calendar" screen. The TV picks it up from the calendar link a few minutes later.
+  function openAddEvent() {
+    var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var day = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    var hr = Math.min(23, d.getHours() + 1);
+    layer.className = 'sheet'; layer.hidden = false;
+    layer.innerHTML = '<form class="fdmenu addev" id="addev"><h2>Add an event</h2>' +
+      '<label>What<input name="title" required maxlength="80" placeholder="Soccer practice"></label>' +
+      (people().length ? '<label>Who<select name="who"><option value="">Everyone</option>' + people().map(function (p) { return '<option value="' + esc(title(p.name)) + '"' + (p.id === person ? ' selected' : '') + '>' + esc(title(p.name)) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<label>Day<input name="date" type="date" required value="' + day + '"></label>' +
+      '<div class="two"><label>Starts<input name="start" type="time" value="' + pad(hr) + ':00"></label><label>Ends<input name="end" type="time" value="' + pad(Math.min(23, hr + 1)) + ':00"></label></div>' +
+      '<label>Where<input name="where" maxlength="120" placeholder="An address puts it on the map"></label>' +
+      '<div class="two"><button type="button" class="ghost" data-cancel="1">Cancel</button><button type="submit">Add to calendar</button></div>' +
+      '<p>Your tablet\'s Calendar app opens to save it. It shows here after the calendar updates.</p></form>';
+    var f = $('#addev');
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var q = new URLSearchParams();
+      ['title', 'who', 'date', 'start', 'end', 'where'].forEach(function (k) { if (f.elements[k]) q.set(k, f.elements[k].value); });
+      closeLayer();
+      location.href = '/api/event.ics?' + q.toString();
+    });
+    f.querySelector('[data-cancel]').addEventListener('click', function () { closeLayer(); restoreFocus(); });
+    f.elements.title.focus();
+  }
+
   // ---- footer: the remote's keys, and the connection or what's playing ----------------------------
   function renderFoot() {
     var hints = [];
-    if (!layer.hidden && pickFor) hints = [['ARROWS', 'Move'], ['OK', 'Choose'], ['BACK', 'Close']];
+    if (!layer.hidden && (pickFor || menuOpen)) hints = [['ARROWS', 'Move'], ['OK', 'Choose'], ['BACK', 'Close']];
     else if (!layer.hidden) hints = [['BACK', 'Close']];
     else if (nav.view === 'home') {
       var cur = current(), goTo = cur && cur.getAttribute('data-go');
@@ -628,8 +896,9 @@
     if (musicBlocked) hints.unshift(['OK', 'Play the music']);
     $('#hint').innerHTML = hints.map(function (h) { return '<span class="k">' + esc(h[0]) + '</span><span class="d">' + esc(h[1]) + '</span>'; }).join('');
 
+    if (touch) $('#hint').innerHTML = nav.view === 'home' ? '<span class="d">Tap a card to open it  ·  Menu for every screen</span>' : '<span class="d">Tap Today to go back</span>';
     var st = $('#status');
-    var np = nowPlaying && nowPlaying.playing && nowPlaying.title && layout().music !== false ? nowPlaying : null;
+    var np = nowPlaying && nowPlaying.playing && nowPlaying.title && layout().music !== false && !npOn() ? nowPlaying : null;
     if (np) {
       st.innerHTML = (np.art ? '<img alt="" src="' + esc(np.art) + '">' : '') + '<span class="np">&#9835;&nbsp; <b>' + esc(np.title) + '</b>' + (np.artist ? '  ·  ' + esc(np.artist) : '') + '</span>';
       return;
@@ -713,7 +982,7 @@
     setFocus(focusables(layer)[0] || null);
     renderFoot();
   }
-  function closeLayer() { layer.hidden = true; layer.innerHTML = ''; pickFor = null; }
+  function closeLayer() { layer.hidden = true; layer.innerHTML = ''; pickFor = null; menuOpen = false; }
   function markDone(chore, memberId) {
     closeLayer();
     fetch('/api/chores/' + encodeURIComponent(chore.id) + '/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberId: memberId }) })
@@ -752,7 +1021,8 @@
   var audio = $('#music'), nowPlaying = null, musicOn = false, musicBlocked = false, quietSince = 0, musicPoll = null;
   function wantMusic() { return Boolean(nowPlaying && nowPlaying.playing && nowPlaying.stream && layout().music !== false); }
   function startMusic() {
-    audio.src = nowPlaying.stream + '?t=' + Date.now();
+    audio.src = nowPlaying.stream + '?lead=2&t=' + Date.now();
+    audio.muted = muted;
     musicOn = true; musicBlocked = false;
     var p = audio.play();
     if (p && p.catch) p.catch(function () { musicOn = false; musicBlocked = true; renderFoot(); toast('Music is playing. Press OK to hear it on this TV.'); }); // the TV wants a key press first
@@ -771,6 +1041,7 @@
     // while music is on at the server, ask what's playing every few seconds so it starts and stops quickly
     if (nowPlaying !== null && !musicPoll) musicPoll = setInterval(pollMusic, 3000);
     if (nowPlaying === null && musicPoll) { clearInterval(musicPoll); musicPoll = null; }
+    if (data && nav.view === 'home' && layer.hidden) { renderHeader(); restoreFocus(); }
     renderFoot();
   }
   function pollMusic() {
@@ -876,6 +1147,13 @@
     var el = current();
     if (!el) return;
     if (pickFor && el.getAttribute('data-kid')) return markDone(pickFor, el.getAttribute('data-kid'));
+    if (el.getAttribute('data-mk')) return menuChoose(el);
+    if (el.getAttribute('data-menu')) return openMenu();
+    if (el.getAttribute('data-person')) return nextPerson();
+    if (el.getAttribute('data-np')) return toggleMute();
+    if (el.getAttribute('data-home')) return go('home');
+    var stepId = el.getAttribute('data-step');
+    if (stepId) return stepAction(stepId);
     var goTo = el.getAttribute('data-go');
     if (goTo) {
       if (goTo === 'weather' && el.id === 'wx') return go('weather', null);
@@ -919,6 +1197,8 @@
   }
 
   document.addEventListener('keydown', function (e) {
+    var tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     var k = e.key, c = e.keyCode, handled = true;
     var wasIdle = document.body.classList.contains('idle');
     lastKey = Date.now();
@@ -958,11 +1238,37 @@
   stage.addEventListener('click', function (e) {
     lastKey = Date.now(); document.body.classList.remove('idle');
     var el = e.target.closest ? e.target.closest('.f') : null;
+    // a tap outside the menu closes it
+    if (!el && menuOpen && e.target === layer) { closeLayer(); restoreFocus(); renderFoot(); return; }
+    if (!el && pickFor && e.target === layer) { closeLayer(); restoreFocus(); renderFoot(); return; }
     if (!el) return;
     setFocus(el);
-    if (el.classList.contains('stab')) { var s = el.getAttribute('data-section'); if (s !== nav.view) { nav.view = s; nav.sub = null; nav.focus = 'tab-' + s; render(); } return; }
+    if (el.classList.contains('stab') && el.getAttribute('data-section')) { var s = el.getAttribute('data-section'); if (s !== nav.view) { nav.view = s; nav.sub = null; nav.focus = 'tab-' + s; render(); } return; }
     ok();
   });
+
+  // ---- 5.18: the touch page: drag to scroll, and keep the screen awake ---------------------------------
+  if (touch) {
+    var dragY = null, dragged = false;
+    screenEl.addEventListener('touchstart', function (e) { dragY = e.touches[0].clientY; dragged = false; }, { passive: true });
+    screenEl.addEventListener('touchmove', function (e) {
+      if (dragY === null) return;
+      var y = e.touches[0].clientY, dy = (dragY - y) / scale;
+      if (Math.abs(dy) > 4) { dragged = true; scrollBy(dy); dragY = y; }
+    }, { passive: true });
+    screenEl.addEventListener('touchend', function () { dragY = null; }, { passive: true });
+    // a drag isn't a tap
+    screenEl.addEventListener('click', function (e) { if (dragged) { e.stopPropagation(); dragged = false; } }, true);
+    // iPadOS 16.4+ and recent Android keep the screen on for the page; older ones need Auto-Lock off
+    var lock = null;
+    var wake = function () {
+      if (!navigator.wakeLock || lock || document.visibilityState !== 'visible') return;
+      navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }).catch(function () {});
+    };
+    document.addEventListener('visibilitychange', wake);
+    document.addEventListener('click', wake);
+    wake();
+  }
 
   // ---- go ------------------------------------------------------------------------------------------
   render();
