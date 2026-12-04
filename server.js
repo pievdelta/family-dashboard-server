@@ -895,14 +895,25 @@ async function refreshCalendarBackgroundCache() {
     function expandFeed(feedData, sourceType) {
       if (!feedData || typeof feedData !== 'object') return;
 
+      // One changed meeting in a repeating series (moved, a new place, canceled) is an override.
+      // node-ical keeps overrides inside the series (ev.recurrences), not as events of their own,
+      // so they're gathered here: the series skips those days and the override shows instead.
       const recurrenceOverrides = new Set();
+      const overrideEvents = [];
+      const noteOverride = (uid, ov) => {
+        const rDate = new Date(ov.recurrenceid);
+        if (isNaN(rDate.getTime())) return false;
+        // like with like: a UTC date only matches a UTC date, a New York date a New York date
+        // (mixing them hid the meeting the evening before an evening override)
+        recurrenceOverrides.add(`${uid}_u${rDate.toISOString().slice(0, 10)}`);
+        recurrenceOverrides.add(`${uid}_n${toNyIsoDate(rDate)}`);
+        return true;
+      };
       for (const ev of Object.values(feedData)) {
-        if (ev && ev.type === 'VEVENT' && ev.recurrenceid && ev.uid) {
-          const rDate = new Date(ev.recurrenceid);
-          if (!isNaN(rDate.getTime())) {
-            recurrenceOverrides.add(`${ev.uid}_${rDate.toISOString().slice(0, 10)}`);
-            recurrenceOverrides.add(`${ev.uid}_${toNyIsoDate(rDate)}`);
-          }
+        if (!ev || ev.type !== 'VEVENT' || !ev.uid) continue;
+        if (ev.recurrenceid) noteOverride(ev.uid, ev);
+        for (const ov of Object.values(ev.recurrences || {})) {
+          if (ov && ov.recurrenceid && noteOverride(ev.uid, ov)) overrideEvents.push({ ...ov, uid: ev.uid, summary: ov.summary ?? ev.summary, location: ov.location ?? ev.location, description: ov.description ?? ev.description, rrule: undefined, recurrences: undefined, type: 'VEVENT' });
         }
       }
 
@@ -949,7 +960,7 @@ async function refreshCalendarBackgroundCache() {
         }
       }
 
-      for (const ev of Object.values(feedData)) {
+      for (const ev of [...Object.values(feedData), ...overrideEvents]) {
         if (!ev || ev.type !== 'VEVENT' || !ev.start) continue;
         if (ev.status && String(ev.status).toUpperCase() === 'CANCELLED') continue;
         if (shouldIgnoreEvent(ev.summary, sourceType)) continue;
@@ -974,7 +985,7 @@ async function refreshCalendarBackgroundCache() {
               const utcIso = dt.toISOString().slice(0, 10);
               const nyIso = toNyIsoDate(dt);
               if (hasExdateMatch(ev.exdate, dt)) continue;
-              if (recurrenceOverrides.has(`${ev.uid}_${utcIso}`) || recurrenceOverrides.has(`${ev.uid}_${nyIso}`)) continue;
+              if (recurrenceOverrides.has(`${ev.uid}_u${utcIso}`) || recurrenceOverrides.has(`${ev.uid}_n${nyIso}`)) continue;
 
               const instStart = new Date(dt);
               if (!isAllDay) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.19.1
+- Fixed: when one meeting in a repeating series was changed (a new place, a new time, or canceled), the TV kept showing the series' original, like the old Zoom link. The changed meeting now shows instead, at its new time and place, and a canceled one disappears.
+- Fixed: a change to an evening meeting could hide the same meeting the day before.
+
 ## 5.19.0
 - Web page ("/"): a Lists tab with to-dos and the grocery list (click to check off) and this week's meal plan. Today shows to-dos, groceries and tonight's dinner, and a kid's routine when they're picked; each person sees their own cards, like on the TV.
 - Web page: the Chores tab starts with each kid's morning and evening routine; click a step to check it off.

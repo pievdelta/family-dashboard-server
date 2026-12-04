@@ -547,6 +547,48 @@ await test('music: Spotify and AirPlay reach the TVs as one MP3 stream', async (
   }
 });
 
+await test('calendar: one changed meeting in a repeating series shows as changed', async () => {
+  // a daily 3 PM Zoom meeting; in 2 days it moves to 5 PM in person, in 3 days it's canceled
+  // in the example household's time zone (Central)
+  const ny = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const day = (n) => ny.format(new Date(Date.now() + n * 86400000)).replace(/-/g, '');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0',
+    'BEGIN:VEVENT', 'UID:series@test', `DTSTART;TZID=America/Chicago:${day(-3)}T150000`, `DTEND;TZID=America/Chicago:${day(-3)}T153000`, 'RRULE:FREQ=DAILY;COUNT=20', 'SUMMARY:Board meeting', 'LOCATION:https://zoom.us/j/1', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:series@test', `RECURRENCE-ID;TZID=America/Chicago:${day(2)}T150000`, `DTSTART;TZID=America/Chicago:${day(2)}T170000`, `DTEND;TZID=America/Chicago:${day(2)}T173000`, 'SUMMARY:Board meeting', 'LOCATION:City Hall', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:series@test', `RECURRENCE-ID;TZID=America/Chicago:${day(3)}T150000`, `DTSTART;TZID=America/Chicago:${day(3)}T150000`, `DTEND;TZID=America/Chicago:${day(3)}T153000`, 'STATUS:CANCELLED', 'SUMMARY:Board meeting', 'END:VEVENT',
+    'END:VCALENDAR'].join('\r\n');
+  const http = await import('http');
+  const icsServer = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/calendar' }); r.end(ics); });
+  await new Promise(r => icsServer.listen(0, '127.0.0.1', r));
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-cal-'));
+  fs.copyFileSync(path.join(root, 'household.example.json'), path.join(data, 'household.json'));
+  fs.writeFileSync(path.join(data, 'config.txt'), `CALENDAR_ICAL_URL=http://127.0.0.1:${icsServer.address().port}/cal.ics\n`);
+  const port = 39000 + Math.floor(Math.random() * 1000);
+  const child = spawn(process.execPath, [path.join(root, 'server.js')], {
+    cwd: data,
+    env: { ...process.env, PORT: String(port), FAKE_FIREBASE: path.join(root, 'test', 'fake-firebase.mjs'), FAKE_FIREBASE_DB: path.join(data, 'db.json'), FD_UPDATE_REPO: 'off' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  try {
+    let evs = [];
+    for (let i = 0; i < 60 && !evs.length; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      const dash = await fetch(`http://127.0.0.1:${port}/api/dashboard`).then(r => r.json()).catch(() => null);
+      evs = (dash?.calendar || []).filter(e => e.title === 'Board meeting');
+    }
+    const on = (n) => evs.filter(e => e.isoDate.replace(/-/g, '') === day(n));
+    assert.equal(on(1).length, 1); assert.match(on(1)[0].location, /zoom/, 'other days keep the series');
+    assert.equal(on(2).length, 1, 'the changed day shows once');
+    assert.equal(on(2)[0].location, 'City Hall', 'with its new place');
+    assert.equal(on(2)[0].timeLabel, '5:00 PM', 'at its new time');
+    assert.equal(on(3).length, 0, 'a canceled day is gone');
+  } finally {
+    child.kill();
+    icsServer.close();
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+});
+
 if (failed) {
   console.log(`\n${failed} failed`);
   process.exit(1);
