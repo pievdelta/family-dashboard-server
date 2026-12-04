@@ -1100,7 +1100,11 @@ function buildCalendarPayloadFromCache(users = [], overviewMem = 'all') {
     if (!matched.enabled) continue;
     if (overviewMem !== 'all' && !matched.memberKeys.includes(overviewMem)) continue;
 
-    const key = `${rawEv.isoDate}_${rawEv.timeLabel}_${rawEv.title.toLowerCase()}`;
+    // the same event on two calendar feeds shows once; chores and to-dos never merge
+    // (two kids can both have "Brush teeth" at 7:00 AM)
+    const key = rawEv.kind && rawEv.taskId
+      ? `task_${rawEv.kind}_${rawEv.taskId}_${rawEv.isoDate}`
+      : `${rawEv.isoDate}_${rawEv.timeLabel}_${rawEv.title.toLowerCase()}`;
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
 
@@ -1167,6 +1171,7 @@ function buildCalendarPayloadFromCache(users = [], overviewMem = 'all') {
 
   return {
     todayEvents,
+    todayAll,
     todayTotal: todayAll.length,
     listTotal: upcomingAll.length,
     list: upcomingWeekList,
@@ -2324,7 +2329,8 @@ function buildAgenda() {
     if (!d) { d = { iso, label, events: [] }; days.push(d); }
     if (d.events.length < 20) d.events.push(slim(ev));
   };
-  for (const e of cal.todayEvents) add(e.isoDate, 'Today', e);
+  // the app's Today list gets all of today, not just the 12 a TV has room for
+  for (const e of cal.todayAll || cal.todayEvents) add(e.isoDate, 'Today', e);
   for (const e of cal.list) {
     if (days.length >= 7 && !days.some(d => d.iso === e.isoDate)) break;
     add(e.isoDate, e.dateLabel || e.shortDate || e.isoDate, e);

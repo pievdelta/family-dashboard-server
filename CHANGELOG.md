@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.18.3
+- Fixed: two chores with the same name at the same time (two kids' "Brush teeth" at 7:00 AM) showed as one on the calendar. Chores and to-dos are never merged now.
+- The app's Today list gets all of today's events, not only the 12 a TV has room for.
+
 ## 5.18.2
 - The web page at "/" is back: the full-window layout for a computer or phone browser, with the light and dark themes. Small updates: with one person picked, the bus shows only when it's theirs (otherwise their next stop), and Travel lists today's stops.
 - The touch page moved to /touch, and the setup page lists it under Get the apps for tablets that can't install the app. Add it to the Home Screen from there.
