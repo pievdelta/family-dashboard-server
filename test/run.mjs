@@ -556,6 +556,9 @@ await test('calendar: one changed meeting in a repeating series shows as changed
     'BEGIN:VEVENT', 'UID:series@test', `DTSTART;TZID=America/Chicago:${day(-3)}T150000`, `DTEND;TZID=America/Chicago:${day(-3)}T153000`, 'RRULE:FREQ=DAILY;COUNT=20', 'SUMMARY:Board meeting', 'LOCATION:https://zoom.us/j/1', 'END:VEVENT',
     'BEGIN:VEVENT', 'UID:series@test', `RECURRENCE-ID;TZID=America/Chicago:${day(2)}T150000`, `DTSTART;TZID=America/Chicago:${day(2)}T170000`, `DTEND;TZID=America/Chicago:${day(2)}T173000`, 'SUMMARY:Board meeting', 'LOCATION:City Hall', 'END:VEVENT',
     'BEGIN:VEVENT', 'UID:series@test', `RECURRENCE-ID;TZID=America/Chicago:${day(3)}T150000`, `DTSTART;TZID=America/Chicago:${day(3)}T150000`, `DTEND;TZID=America/Chicago:${day(3)}T153000`, 'STATUS:CANCELLED', 'SUMMARY:Board meeting', 'END:VEVENT',
+    // a late-evening series: moving one meeting mustn't hide the one the evening before
+    'BEGIN:VEVENT', 'UID:late@test', `DTSTART;TZID=America/Chicago:${day(-3)}T223000`, `DTEND;TZID=America/Chicago:${day(-3)}T230000`, 'RRULE:FREQ=DAILY;COUNT=20', 'SUMMARY:Late call', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:late@test', `RECURRENCE-ID;TZID=America/Chicago:${day(2)}T223000`, `DTSTART;TZID=America/Chicago:${day(2)}T233000`, `DTEND;TZID=America/Chicago:${day(2)}T235900`, 'SUMMARY:Late call', 'END:VEVENT',
     'END:VCALENDAR'].join('\r\n');
   const http = await import('http');
   const icsServer = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/calendar' }); r.end(ics); });
@@ -582,6 +585,8 @@ await test('calendar: one changed meeting in a repeating series shows as changed
     assert.equal(on(2)[0].location, 'City Hall', 'with its new place');
     assert.equal(on(2)[0].timeLabel, '5:00 PM', 'at its new time');
     assert.equal(on(3).length, 0, 'a canceled day is gone');
+    const late = (dash) => (dash?.calendar || []).filter(e => e.title === 'Late call' && e.isoDate.replace(/-/g, '') === day(1));
+    assert.equal(late(await fetch(`http://127.0.0.1:${port}/api/dashboard`).then(r => r.json())).length, 1, 'the evening before a moved late meeting keeps its meeting');
   } finally {
     child.kill();
     icsServer.close();

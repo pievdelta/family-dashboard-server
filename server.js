@@ -982,10 +982,7 @@ async function refreshCalendarBackgroundCache() {
             const origNyHm = getNyHourMinute(origStart);
             const dates = ev.rrule.between(windowStart, windowEnd, true);
             for (const dt of dates) {
-              const utcIso = dt.toISOString().slice(0, 10);
-              const nyIso = toNyIsoDate(dt);
               if (hasExdateMatch(ev.exdate, dt)) continue;
-              if (recurrenceOverrides.has(`${ev.uid}_u${utcIso}`) || recurrenceOverrides.has(`${ev.uid}_n${nyIso}`)) continue;
 
               const instStart = new Date(dt);
               if (!isAllDay) {
@@ -993,6 +990,13 @@ async function refreshCalendarBackgroundCache() {
                 const diffMinutes = (origNyHm.h * 60 + origNyHm.m) - (curHm.h * 60 + curHm.m);
                 instStart.setTime(instStart.getTime() + diffMinutes * 60000);
               }
+              // a day with its own changed version (an override) skips the series' copy. A timed
+              // meeting compares its real start, in the household's time zone, with the override's
+              // date: the dates rrule hands back shift with the computer's own clock setting.
+              const skip = isAllDay
+                ? recurrenceOverrides.has(`${ev.uid}_u${dt.toISOString().slice(0, 10)}`) || recurrenceOverrides.has(`${ev.uid}_n${toNyIsoDate(dt)}`)
+                : recurrenceOverrides.has(`${ev.uid}_n${toNyIsoDate(instStart)}`);
+              if (skip) continue;
               const instEnd = new Date(instStart.getTime() + durationMs);
               addInstance(ev, instStart, instEnd, isAllDay);
             }
