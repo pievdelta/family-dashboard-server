@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.19.4
+- Fixed: when the map couldn't find an event's address, the leave-by time was worked out for the drive to that person's work or school instead, so each person got a different, too-short time. Now the trip shows without a leave-by time until the address is found.
+- Leave-by times start from the stop before when it ends within 2 hours (soccer, then a party), not always from home.
+- An address with a place name in front ("Jump Zone, 20 Main St, Town") is found by its street when the whole thing isn't.
+- Setup page: Stops and leave-by times now covers tomorrow too, with the place the map found for each address and each person's drive and leave-by time.
+
 ## 5.19.3
 - Today's stops: a location like "Microsoft Teams Meeting; 123 Main St" counts as in person (the address part), and an address with a suite, room or floor number is found on the map without it.
 - Setup page: a Today's stops section lists every event today with a location and says why any were left off the map (online meeting, nobody's event, an address the map couldn't find).

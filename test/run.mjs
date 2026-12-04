@@ -601,6 +601,54 @@ await test('calendar: one changed meeting in a repeating series shows as changed
   }
 });
 
+await test('trips: from the stop before, a place name before the street, no made-up drive', async () => {
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (x) => x.getUTCFullYear() + pad(x.getUTCMonth() + 1) + pad(x.getUTCDate()) + 'T' + pad(x.getUTCHours()) + pad(x.getUTCMinutes()) + '00Z';
+  const at = (m) => new Date(Date.now() + m * 60000);
+  const ev = (id, a, b, t, l) => ['BEGIN:VEVENT', 'UID:' + id, 'DTSTART:' + fmt(at(a)), 'DTEND:' + fmt(at(b)), 'SUMMARY:' + t, 'LOCATION:' + l, 'END:VEVENT'].join('\r\n');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0',
+    ev('s', -60, -20, 'Maya soccer game', 'Field One, 10 First St, Springfield, IL'),
+    ev('p', 10, 90, 'Maya birthday party', 'Jump Place, 20 Second St, Springfield, IL'),
+    ev('x', 30, 90, 'Leo playdate', 'Somewhere the map cannot find'),
+    'END:VCALENDAR'].join('\r\n');
+  const http = await import('http');
+  const icsServer = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/calendar' }); r.end(ics); });
+  await new Promise(r => icsServer.listen(0, '127.0.0.1', r));
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-trip-'));
+  fs.copyFileSync(path.join(root, 'household.example.json'), path.join(data, 'household.json'));
+  fs.writeFileSync(path.join(data, 'config.txt'), `CALENDAR_ICAL_URL=http://127.0.0.1:${icsServer.address().port}/cal.ics\n`);
+  fs.writeFileSync(path.join(data, 'geo.json'), JSON.stringify({
+    'Field One, 10 First St, Springfield, IL': { lat: 39.80, lon: -89.64 },
+    '20 Second St, Springfield, IL': { lat: 39.81, lon: -89.62 }
+  }));
+  const port = 39000 + Math.floor(Math.random() * 1000);
+  const child = spawn(process.execPath, [path.join(root, 'server.js')], {
+    cwd: data,
+    env: { ...process.env, PORT: String(port), FD_FAKE_GEOCODE: path.join(data, 'geo.json'), FAKE_FIREBASE: path.join(root, 'test', 'fake-firebase.mjs'), FAKE_FIREBASE_DB: path.join(data, 'db.json'), FD_UPDATE_REPO: 'off' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  try {
+    let ms = [];
+    for (let i = 0; i < 80; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      const dash = await fetch(`http://127.0.0.1:${port}/api/dashboard`).then(r => r.json()).catch(() => null);
+      ms = dash?.transport?.members || [];
+      if (ms.some(m => m.nextEventTrip) && ms.filter(m => m.nextEventTrip).length >= 2) break;
+    }
+    const maya = ms.find(m => m.id === 'maya')?.nextEventTrip;
+    const leo = ms.find(m => m.id === 'leo')?.nextEventTrip;
+    assert.equal(maya?.eventTitle, 'Maya birthday party');
+    assert.equal(maya.from, 'Maya soccer game', 'the drive starts at the stop before it');
+    assert.ok(maya.leaveByMs, 'a leave-by time');
+    assert.equal(leo?.leaveBy, '', 'no leave-by time for a place the map cannot find');
+    assert.ok(leo.noRoute);
+  } finally {
+    child.kill();
+    icsServer.close();
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+});
+
 if (failed) {
   console.log(`\n${failed} failed`);
   process.exit(1);

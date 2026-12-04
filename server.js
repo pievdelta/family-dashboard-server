@@ -1225,13 +1225,24 @@ async function geocodeAddress(addressStr) {
   if (found) return found;
   // "Suite 200", "Room 4", "2nd Floor" and the like stop the map search from finding a building
   const plain = place.replace(/(^|,)\s*(suite|ste\.?|room|rm\.?|floor|fl\.?|unit|bldg\.?|building|conference room|conf\.? room)\s*[\w-]*\s*(?=,|$)/gi, '$1').replace(/\s*#\s*\w+/g, '').replace(/,\s*,/g, ',').replace(/^\s*,|,\s*$/g, '').trim();
-  return plain && plain !== place ? geocodeOne(plain) : null;
+  if (plain && plain !== place) { const p2 = await geocodeOne(plain); if (p2) return p2; }
+  // 5.19.4: a place name in front of the street ("Sky Zone, 123 Main St, Town"): the street and town
+  const parts = (plain || place).split(',').map(x => x.trim()).filter(Boolean);
+  const street = parts.findIndex(x => /^\d+\s+\S/.test(x));
+  if (street > 0) return geocodeOne(parts.slice(street).join(', '));
+  return null;
 }
 async function geocodeOne(addressStr) {
   const key = addressStr.toLowerCase().trim();
   if (!key) return null;
   if (geocodeCache.has(key)) return geocodeCache.get(key);
   if (Date.now() - (geocodeMisses.get(key) || 0) < 6 * 3600000) return null;
+  // tests only: places from a file instead of the internet
+  if (process.env.FD_FAKE_GEOCODE) {
+    const fake = JSON.parse(fs.readFileSync(process.env.FD_FAKE_GEOCODE, 'utf8'));
+    const hit = Object.entries(fake).find(([k]) => k.toLowerCase() === key);
+    return hit ? { ...hit[1], name: hit[1].name || hit[0] } : null;
+  }
 
   for (const m of (householdConfig.members || [])) {
     if (m.primaryDestination && key.includes(m.primaryDestination.name.toLowerCase())) {
@@ -1255,7 +1266,8 @@ async function geocodeOne(addressStr) {
     if (res.ok) {
       const arr = await res.json();
       if (arr && arr[0] && arr[0].lat && arr[0].lon) {
-        const coords = { lat: parseFloat(arr[0].lat), lon: parseFloat(arr[0].lon) };
+        // 5.19.4: the place the map found, so the setup page can show it (a wrong town is easy to spot)
+        const coords = { lat: parseFloat(arr[0].lat), lon: parseFloat(arr[0].lon), name: String(arr[0].display_name || '').split(',').slice(0, 4).join(',').trim() };
         geocodeCache.set(key, coords);
         return coords;
       }
@@ -1311,11 +1323,26 @@ let cachedTransportMembers = [];
 const MAX_STOPS = 6;
 let stopsReport = [];
 /** 5.19.3: every event today with a place, and whether it made someone's stops (for the setup page). */
+/** 5.19.4: the person's located event that ends within 2 hours before this one, the same day. */
+async function previousStopFor(mCfg, ev, categories) {
+  const cands = cachedExpandedEvents.filter(e => e !== ev && !e.isAllDay && e.isoDate === ev.isoDate
+    && e.startMs < ev.startMs && (e.endMs || e.startMs) <= ev.startMs && (e.endMs || e.startMs) >= ev.startMs - 2 * 3600000
+    && isPhysicalLocation(e.location) && !flights.isFlightEvent(e)
+    && matchEventToCategories(e.title, e.description, e.location, e.sourceType, categories).memberKeys.includes(mCfg.id))
+    .sort((a, b) => (b.endMs || b.startMs) - (a.endMs || a.startMs));
+  for (const c of cands) {
+    const coords = await geocodeAddress(c.location);
+    if (coords) return { title: c.title, coords };
+  }
+  return null;
+}
+
 async function buildStopsReport(categories, nowMs) {
   const today = toNyIsoDate(new Date(nowMs));
+  const tomorrow = toNyIsoDate(new Date(nowMs + 86400000));
   const out = [];
   for (const ev of cachedExpandedEvents) {
-    if (ev.isAllDay || ev.isoDate !== today || !String(ev.location || '').trim()) continue;
+    if (ev.isAllDay || (ev.isoDate !== today && ev.isoDate !== tomorrow) || !String(ev.location || '').trim()) continue;
     const who = matchEventToCategories(ev.title, ev.description, ev.location, ev.sourceType, categories);
     const names = MEMBERS.filter(m => who.memberKeys.includes(m.id)).map(m => m.name);
     let why = '';
@@ -1325,9 +1352,16 @@ async function buildStopsReport(categories, nowMs) {
     else if (!names.length) why = "Not anyone's (no name or keyword from household.json in the title)";
     else if ((ev.endMs || ev.startMs) <= nowMs - 3 * 3600000) why = 'Ended more than 3 hours ago';
     else if (!(await geocodeAddress(ev.location))) why = `The map couldn't find "${physicalPart(ev.location)}". A street address and town works best.`;
-    out.push({ time: ev.timeLabel, title: ev.title, location: ev.location, who: names.join(', '), ok: !why, why });
+    out.push({ day: ev.isoDate === today ? 'Today' : 'Tomorrow', startMs: ev.startMs, time: ev.timeLabel, title: ev.title, location: ev.location, who: names.join(', '), ok: !why, why });
   }
-  stopsReport = out;
+  // the drive and leave-by time each person gets, for the events that are someone's next trip
+  for (const r of out) {
+    const trips = cachedTransportMembers.filter(m => m.nextEventTrip && m.nextEventTrip.startMs === r.startMs && m.nextEventTrip.eventTitle === r.title);
+    const place = r.ok ? await geocodeAddress(r.location) : null;
+    if (place?.name) r.found = place.name;
+    r.trip = trips.map(m => `${m.name}: ${m.nextEventTrip.noRoute ? 'no drive time' : `${m.nextEventTrip.driveMins} min from ${m.nextEventTrip.from || 'home'}, leave by ${m.nextEventTrip.leaveBy}`}`).join('; ');
+  }
+  stopsReport = out.sort((a, b) => a.startMs - b.startMs);
 }
 
 async function todaysStops(mCfg, categories, nowMs) {
@@ -1436,28 +1470,42 @@ async function refreshTransportBackgroundCache() {
       let nextEventTrip = null;
       if (upcomingWithLoc) {
         const evCoords = await geocodeAddress(upcomingWithLoc.location);
-        const targetCoords = evCoords || { lat: dest.lat, lon: dest.lon };
-        const evRoute = await getDriveRoute(targetCoords.lat, targetCoords.lon);
-        const leaveByDate = new Date(upcomingWithLoc.startMs - (evRoute.mins + 10) * 60000);
-        const leaveByStr = nyTimeLblFmt.format(leaveByDate);
         const within2Hours = (upcomingWithLoc.startMs - nowMs) <= twoHoursMs;
+        if (!evCoords) {
+          // 5.19.4: the map couldn't find the place. Before, this timed the drive to the person's
+          // work or school instead, which made a wrong leave-by time for each person.
+          nextEventTrip = {
+            eventTitle: upcomingWithLoc.title,
+            eventTime: upcomingWithLoc.timeLabel,
+            location: upcomingWithLoc.location,
+            driveMins: null, driveMiles: null, driveLabel: "Address not found on the map",
+            leaveBy: '', leaveByMs: null, startMs: upcomingWithLoc.startMs,
+            within2Hours, noRoute: true
+          };
+        } else {
+          // from home, or from the stop before it when that one ends within 2 hours (same day)
+          const prev = await previousStopFor(mCfg, upcomingWithLoc, categories);
+          const from = prev ? prev.coords : { lat: HOME_LAT, lon: HOME_LON };
+          const evRoute = await getDriveRouteBetween(from.lat, from.lon, evCoords.lat, evCoords.lon);
+          const leaveByDate = new Date(upcomingWithLoc.startMs - (evRoute.mins + 10) * 60000);
+          nextEventTrip = {
+            eventTitle: upcomingWithLoc.title,
+            eventTime: upcomingWithLoc.timeLabel,
+            location: physicalPart(upcomingWithLoc.location) || upcomingWithLoc.location,
+            driveMins: evRoute.mins,
+            driveMiles: evRoute.miles,
+            driveLabel: evRoute.label + (prev ? ` from ${prev.title}` : ''),
+            from: prev ? prev.title : 'home',
+            leaveBy: nyTimeLblFmt.format(leaveByDate),
+            leaveByMs: leaveByDate.getTime(),
+            startMs: upcomingWithLoc.startMs,
+            within2Hours,
+            lat: evCoords.lat,
+            lon: evCoords.lon
+          };
+        }
 
-        nextEventTrip = {
-          eventTitle: upcomingWithLoc.title,
-          eventTime: upcomingWithLoc.timeLabel,
-          location: upcomingWithLoc.location,
-          driveMins: evRoute.mins,
-          driveMiles: evRoute.miles,
-          driveLabel: evRoute.label,
-          leaveBy: leaveByStr,
-          leaveByMs: leaveByDate.getTime(),
-          startMs: upcomingWithLoc.startMs,
-          within2Hours,
-          lat: targetCoords.lat,
-          lon: targetCoords.lon
-        };
-
-        if (within2Hours && (!soonest2HrTrip || upcomingWithLoc.startMs < soonest2HrTrip.startMs)) {
+        if (nextEventTrip.leaveByMs && within2Hours && (!soonest2HrTrip || upcomingWithLoc.startMs < soonest2HrTrip.startMs)) {
           soonest2HrTrip = {
             ...nextEventTrip,
             memberId: mCfg.id,
@@ -1470,7 +1518,7 @@ async function refreshTransportBackgroundCache() {
 
       // a flight (or a pickup at the airport) that needs leaving sooner than the next event
       const flightTrip = flights.tripFor(mCfg.id);
-      if (flightTrip && (!nextEventTrip || flightTrip.leaveByMs < nextEventTrip.leaveByMs)) {
+      if (flightTrip && (!nextEventTrip || !nextEventTrip.leaveByMs || flightTrip.leaveByMs < nextEventTrip.leaveByMs)) {
         nextEventTrip = flightTrip;
         if (flightTrip.within2Hours && (!soonest2HrTrip || flightTrip.startMs < soonest2HrTrip.startMs)) {
           soonest2HrTrip = { ...flightTrip, memberId: mCfg.id, memberName: mCfg.name, colorHex: mCfg.colorHex };
@@ -1963,7 +2011,7 @@ app.get('/api/dashboard', (req, res) => {
           lat: activeMember.primaryLat,
           lng: activeMember.primaryLon,
           status: `${activeMember.name}: ${activeMember.primaryName}`,
-          eta: activeMember.nextEventTrip
+          eta: activeMember.nextEventTrip && activeMember.nextEventTrip.driveMins
             ? `${activeMember.primaryDriveMins}m | Next: ${activeMember.nextEventTrip.driveMins}m`
             : activeMember.primaryDriveLabel,
           lastUpdated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -2122,11 +2170,11 @@ const setupSections = setupExtras(app, {
     const esc = (x) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const rows = stopsReport;
     const body = rows.length
-      ? `<p class="muted small">Events today with a location. The ones marked Stop show on the map for that person (Travel, and Today with a person picked).</p>
-        <ul class="devices">${rows.map(r => `<li><span><b>${esc(r.time)} ${esc(r.title)}</b>${r.who ? ` <span class="muted">· ${esc(r.who)}</span>` : ''}<small>${esc(r.location)}</small>${r.ok ? '' : `<small class="err">${esc(r.why)}</small>`}</span><span class="${r.ok ? 'running' : 'muted'}">${r.ok ? 'Stop' : 'Left out'}</span></li>`).join('')}</ul>`
-      : '<p class="muted">No events with a location today.</p>';
+      ? `<p class="muted small">Events today and tomorrow with a location. The ones marked On the map get a drive time and a leave-by time for that person (Travel, and Today with a person picked). The drive starts from home, or from the person's stop before it when that one ends within 2 hours. Leave-by adds 10 minutes.</p>
+        <ul class="devices">${rows.map(r => `<li><span><b>${esc(r.day)} ${esc(r.time)} ${esc(r.title)}</b>${r.who ? ` <span class="muted">· ${esc(r.who)}</span>` : ''}<small>${esc(r.location)}</small>${r.found ? `<small>Map found: ${esc(r.found)}</small>` : ''}${r.trip ? `<small>${esc(r.trip)}</small>` : ''}${r.ok ? '' : `<small class="err">${esc(r.why)}</small>`}</span><span class="${r.ok ? 'running' : 'muted'}">${r.ok ? 'On the map' : 'Left out'}</span></li>`).join('')}</ul>`
+      : '<p class="muted">No events with a location today or tomorrow.</p>';
     const left = rows.filter(r => !r.ok).length;
-    return card('stops', null, "Today's stops", body, { note: rows.length ? `${rows.length - left} on the map${left ? `, ${left} left out` : ''}` : 'None today' });
+    return card('stops', null, 'Stops and leave-by times', body, { note: rows.length ? `${rows.length - left} on the map${left ? `, ${left} left out` : ''}` : 'None today' });
   },
   updater, dataDir: process.cwd(), requestRestart, aiState: () => aiStatus, homeAssistant, displays, music, flights,
   parents: () => liveData.users.filter(u => String(u.role || '').toUpperCase() === 'PARENT' && u.name).map(u => ({ id: u.id, name: u.name }))
