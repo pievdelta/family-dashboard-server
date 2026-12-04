@@ -75,6 +75,7 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       state.data = data;
+      for (const k of Object.keys(done)) if (Date.now() - done[k] > 20000) delete done[k];
       state.lastOk = Date.now();
       state.fails = 0;
       if (typeof data.serverTime === 'number') state.skew = data.serverTime - Math.floor(Date.now() / 1000);
@@ -115,7 +116,10 @@
   }
   function travelMembers() { return arr(state.data?.transport?.members); }
   function people() {
-    // the TV's people, in the order the server sends them
+    // everyone in household.json (server 5.17), else the TV's travel people
+    const ps = arr(state.data?.people);
+    const travelColor = (id) => travelMembers().find(m => String(m.id).toLowerCase() === id)?.colorHex;
+    if (ps.length) return ps.map(p => { const id = String(p.memberId).toLowerCase(); return { id, name: titleCase(p.name), color: css(p.colorHex || travelColor(id)), kid: Boolean(p.kid) }; });
     const seen = new Set(); const out = [];
     for (const m of travelMembers()) { const id = String(m.id).toLowerCase(); if (!seen.has(id)) { seen.add(id); out.push({ id, name: titleCase(m.name), color: css(m.colorHex) }); } }
     return out;
@@ -131,6 +135,9 @@
     const peopleEl = $('#people');
     const ps = people();
     const showPeople = ['today', 'calendar', 'chores'].includes(state.view) && ps.length > 0;
+    // 5.19: no chores on this server, no Chores tab
+    const choresTab = $('#tabs button[data-view="chores"]');
+    if (choresTab) choresTab.hidden = state.data?.choresEnabled === false;
     peopleEl.hidden = !showPeople;
     if (showPeople) {
       peopleEl.innerHTML = '<span class="label">Show</span>' +
@@ -144,7 +151,7 @@
     paintHeader();
     paintStatus();
     if (!state.data) return renderEmpty();
-    ({ today: renderToday, calendar: renderCalendar, weather: renderWeather, travel: renderTravel, chores: renderChores }[state.view] || renderToday)();
+    ({ today: renderToday, calendar: renderCalendar, weather: renderWeather, travel: renderTravel, chores: renderChores, lists: renderLists }[state.view] || renderToday)();
   }
 
   function renderEmpty() {
@@ -213,7 +220,7 @@
     }
 
     const tomorrow = upcomingByDay(1, 5)[0];
-    const list = `<div class="card"><h3>Today <small>${evs.length ? `${d.todayTotal || evs.length} left today` : ''}</small></h3>
+    const list = `<div class="card"><h3>Today <small>${evs.length ? `${d.todayTotal || evs.length} left today · ` : ''}<button class="link" data-addev="1">+ Add event</button></small></h3>
       <div class="events">${evs.length ? evs.map(e => evRow(e, now)).join('') : '<div class="empty">Nothing left on the calendar today.</div>'}</div>
       ${tomorrow ? `<div class="day-head"><span>${esc(tomorrow.label)}</span></div><div class="events">${tomorrow.items.map(e => evRow(e, now)).join('')}</div>` : ''}
     </div>`;
@@ -227,12 +234,12 @@
     const trip = tm ? tm.nextEventTrip : null;
     const mine = tm && !busLive;
     const mineTitle = nextStop ? nextStop.title : trip?.eventTitle || '';
-    const mineBig = nextStop?.leaveBy ? 'Leave by ' + nextStop.leaveBy : trip?.leaveBy ? 'Leave by ' + trip.leaveBy : (mineTitle ? '' : 'Nothing away from home');
+    const mineBig = nextStop?.leaveBy ? 'Leave by ' + nextStop.leaveBy : trip?.leaveBy ? 'Leave by ' + trip.leaveBy : '';
     const mineSmall = nextStop ? [nextStop.time, nextStop.location].filter(Boolean).join(' · ') : trip ? [trip.eventTime, trip.location].filter(Boolean).join(' · ') : '';
     const travel = mine ? `<div class="card click" data-open="map"><h3>Travel <small>Tap for the big map</small></h3>
       <div class="travel-mini">${miniMap({ tiles: bus.tiles })}<div style="min-width:0">
         <div class="eyebrow">${nextStop ? "Today's next stop" : 'Next trip'}</div>
-        <div class="muted">${esc(mineTitle)}</div>
+        <div class="muted">${esc(mineTitle || 'Nothing away from home today')}</div>
         <div class="big-stat">${esc(mineBig)}</div>
         <div class="faint small">${esc(mineSmall)}</div>
       </div></div></div>` : `<div class="card click" data-open="map"><h3>${busLive ? 'School bus' : 'Travel'} <small>Tap for the big map</small></h3>
@@ -262,7 +269,20 @@
     const homeCard = home.length ? `<div class="card"><h3>Home <small>${home.some(h => h.attention) ? 'Needs a look' : 'All good'}</small></h3>
       <div class="home-grid">${home.map(h => `<div class="home-item${h.attention ? ' attn' : ''}">${homeIcon(h.icon)}<div style="min-width:0"><div class="n">${esc(h.name)}</div><div class="s">${esc(h.state)}</div></div></div>`).join('')}</div></div>` : '';
 
-    viewEl.innerHTML = `<div class="grid-today"><div class="col">${hero}${list}</div><div class="col">${homeCard}${travel}${weather}${choreCard}</div></div>`;
+    // 5.19: the cards the server's layout picks (a kid gets their routine, a grown-up to-dos and groceries)
+    const has = (id) => cardsShown().includes(id);
+    const left = [hero, list, has('todos') ? todosCard() : ''].join('');
+    const right = [
+      musicCard(),
+      has('routine') ? routineCard() : '',
+      has('home') ? homeCard : '',
+      has('travel') ? travel : '',
+      has('weather') ? weather : '',
+      has('groceries') ? groceriesCard() : '',
+      has('meals') ? mealsCard() : '',
+      has('chores') && d.choresEnabled !== false ? choreCard : ''
+    ].join('');
+    viewEl.innerHTML = `<div class="grid-today"><div class="col">${left}</div><div class="col">${right}</div></div>`;
   }
 
   // small line icons for the Home card
@@ -395,10 +415,13 @@
 
   function renderChores() {
     const d = state.data;
-    const kids = arr(d.users);
-    const chores = arr(d.chores);
+    let kids = arr(d.users);
+    if (state.who !== 'all') { const just = kids.filter(k => String(k.memberId || k.id).toLowerCase() === state.who); if (just.length) kids = just; }
+    const allChores = arr(d.chores);
     const nameOf = (mid) => people().find(p => p.id === String(mid || '').toLowerCase())?.name || '';
-    viewEl.innerHTML = `${kids.length ? `<div class="kids">${kids.map(k => `<div class="card kid"><div class="eyebrow" style="color:${css(k.colorHex)}">${esc(titleCase(k.name))}</div>
+    const stepIds = new Set(routineSteps().map(x => String(x.id)));
+    const chores = allChores.filter(c => !stepIds.has(String(c.id)));
+    viewEl.innerHTML = `${routinesSection()}${kids.length ? `<div class="kids">${kids.map(k => `<div class="card kid"><div class="eyebrow" style="color:${css(k.colorHex)}">${esc(titleCase(k.name))}</div>
         <div class="amount">${esc(Number.isFinite(k.earnedPoints) ? k.earnedPoints : (k.earnedTotal ?? 0))}</div>
         <div class="faint small">${esc(Number(k.earnedMinutes) > 0 ? `points, plus ${k.earnedMinutes} min of time` : 'points earned')}${k.pendingCount ? ` · ${k.pendingCount} waiting for a parent` : ''}</div></div>`).join('')}</div>` : ''}
       ${section('Bounties', 'Any kid can grab these. First one done earns it.', chores.filter(c => !c.assignedTo), 'No bounties posted right now.')}
@@ -407,6 +430,170 @@
       return `<div class="card" style="margin-top:var(--gap)"><h3>${title} <small>${list.length} open · ${hint}</small></h3>
         <div class="chores-grid">${list.map(c => `<button class="chore" data-chore="${esc(c.id)}"><span class="title">${esc(c.title)}${c.assignedMember || c.assignedTo ? `<span class="who">${esc(nameOf(c.assignedMember || c.assignedTo) || 'Assigned')}</span>` : ''}</span><span class="reward">${esc(reward(c.displayReward))}</span></button>`).join('') || `<div class="empty">${empty}</div>`}</div></div>`;
     }
+  }
+
+  // ---- 5.19: layout, routines, lists, music, add an event ----------------------------------------
+  const DEFAULT_CARDS = ['next', 'today', 'weather', 'travel', 'chores', 'todos', 'groceries', 'home'];
+  function cardsShown() { const c = state.data?.layout?.cards; return Array.isArray(c) && c.length ? c : DEFAULT_CARDS; }
+  const lists = () => state.data?.lists || {};
+  const done = {}; // items checked here, until the server's next answer
+  const clock12 = (t) => {
+    const m = String(t || '').match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return '';
+    const h = Number(m[1]);
+    return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+  };
+
+  function routineList() { return state.data?.choresEnabled === false ? [] : arr(state.data?.routines).filter(r => arr(r.parts).length); }
+  function routinePart(r) { const ps = arr(r.parts); return ps.find(p => p.id === r.current) || ps[0]; }
+  // the current part for everyone; with a kid picked, the rest of their day after it
+  function routineParts(r) { const cur = routinePart(r); return state.who === 'all' ? [cur] : [cur, ...arr(r.parts).filter(p => p !== cur)]; }
+  function routineSteps() {
+    const out = [];
+    for (const r of routineList()) for (const p of routineParts(r)) for (const it of arr(p.items)) {
+      out.push({ id: String(it.id), title: it.title, who: r.userId, whoName: titleCase(r.name), part: p.label, time: it.time, done: Boolean(it.done), pending: Boolean(it.pending), optional: Boolean(it.optional), amount: Number(it.amount) || 0 });
+    }
+    return out;
+  }
+  function stepRow(x, showName) {
+    const tag = x.done ? 'Done' : x.pending ? 'Waiting for OK' : clock12(x.time);
+    return `<button class="check${x.done ? ' on' : ''}" data-step="${esc(x.id)}"><span class="box">${x.done ? '&#10003;' : ''}</span>
+      <span class="t">${esc(x.title)}${showName ? ` <span class="faint">· ${esc(x.whoName)}</span>` : ''}${x.optional ? ' <span class="tag">Extra</span>' : ''}</span><span class="faint small">${esc(tag)}</span></button>`;
+  }
+  function routineCard() {
+    const rs = routineList();
+    if (!rs.length) return '';
+    if (rs.length === 1) {
+      const r = rs[0]; const p = routinePart(r);
+      const steps = routineSteps().filter(x => x.part === p.label);
+      const streak = Number(p.streak) > 1 ? ` · ${p.streak} days in a row` : '';
+      return `<div class="card"><h3>${esc(state.who === 'all' ? titleCase(r.name) + ': ' : '')}${esc(p.label)} routine <small>${Number(p.done) >= Number(p.total) ? 'All done!' : `${p.done} of ${p.total}`}${streak}</small></h3>
+        <div class="checks">${steps.map(x => stepRow(x, false)).join('')}</div></div>`;
+    }
+    return `<div class="card click" data-go="chores"><h3>Routines <small>Tap to check off steps</small></h3><div class="chore-list">${rs.map(r => {
+      const p = routinePart(r); const ok = Number(p.done) >= Number(p.total);
+      return `<div class="chore-row"><span>${esc(titleCase(r.name))} · ${esc(p.label)}</span><span class="${ok ? 'good' : 'faint'}">${ok ? 'All done' : `${p.done} of ${p.total}`}</span></div>`;
+    }).join('')}</div></div>`;
+  }
+  function routinesSection() {
+    const rs = routineList();
+    if (!rs.length) return '';
+    return `<div class="routines">${rs.map(r => {
+      const parts = routineParts(r);
+      return `<div class="card"><h3>${esc(titleCase(r.name))}'s routine <small>Tap a step when it's done</small></h3>${parts.map(p => {
+        const steps = routineSteps().filter(x => x.who === r.userId && x.part === p.label);
+        return `<div class="day-head"><span>${esc(p.label)}</span><span class="faint small">${Number(p.done) >= Number(p.total) ? 'All done' : `${p.done} of ${p.total}`}${Number(p.streak) > 1 ? ` · ${p.streak} days in a row` : ''}</span></div>
+          <div class="checks">${steps.map(x => stepRow(x, false)).join('')}</div>`;
+      }).join('')}</div>`;
+    }).join('')}</div>`;
+  }
+  async function stepAction(id) {
+    const st = routineSteps().find(x => x.id === id);
+    if (!st) return;
+    if (st.pending) return toast("That one is waiting for a parent's OK.");
+    if (st.done && st.amount > 0) return toast('Already done today. A parent can change it in the app.');
+    const undo = st.done;
+    try {
+      const r = await fetch(`/api/chores/${encodeURIComponent(st.id)}/${undo ? 'undo' : 'done'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberId: String(st.who).toLowerCase() }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "That didn't save.");
+      toast(undo ? 'Unchecked.' : j.streak > 1 ? `Nice job, ${st.whoName}! ${j.streak} days in a row.` : `Nice job, ${st.whoName}!`);
+      load();
+    } catch (e) { toast(e.message); }
+  }
+
+  function listRow(kind, it, text, sub) {
+    const key = `${kind}:${it.id}`;
+    const on = Boolean(done[key]);
+    return `<button class="check${on ? ' on' : ''}" data-list="${esc(key)}"><span class="box">${on ? '&#10003;' : ''}</span><span class="t">${esc(text)}</span>${sub ? `<span class="faint small">${esc(sub)}</span>` : ''}</button>`;
+  }
+  function todoRows(limit) {
+    const t = lists().todos || {};
+    const rows = [...arr(t.today).map(x => listRow('todos', x, x.title, 'Today' + (x.who ? ' · ' + x.who : ''))), ...arr(t.anytime).map(x => listRow('todos', x, x.title, x.who || ''))];
+    return limit ? rows.slice(0, limit) : rows;
+  }
+  function todosCard() {
+    const n = (lists().todos || {}).count || 0;
+    return `<div class="card"><h3>To-dos <small>${n ? `${n} open · ` : ''}<button class="link" data-go="lists">All lists</button></small></h3>
+      <div class="checks">${todoRows(5).join('') || '<div class="empty">Nothing on the to-do list.</div>'}</div></div>`;
+  }
+  function groceriesCard() {
+    const g = lists().groceries || {};
+    const items = arr(g.toBuy);
+    return `<div class="card"><h3>Groceries <small>${items.length ? `${items.length} to buy · ` : ''}<button class="link" data-go="lists">All lists</button></small></h3>
+      <div class="checks">${items.slice(0, 6).map(x => listRow('groceries', x, x.name)).join('') || '<div class="empty">The grocery list is empty.</div>'}</div></div>`;
+  }
+  function mealLine(m) { const k = String(m.meal || "dinner"); return `${k.charAt(0).toUpperCase() + k.slice(1)}: ${m.name}${m.time ? ' at ' + clock12(m.time) : ''}`; }
+  function mealsCard() {
+    const tonight = arr((lists().meals || {}).tonight);
+    return `<div class="card click" data-go="lists"><h3>Meals <small>Tonight</small></h3>${tonight.length ? tonight.map(m => `<div class="chore-row"><span>${esc(mealLine(m))}</span></div>`).join('') : '<div class="empty">No dinner planned yet.</div>'}</div>`;
+  }
+  function renderLists() {
+    const g = lists().groceries || {};
+    const week = arr((lists().meals || {}).week);
+    viewEl.innerHTML = `<div class="lists">
+      <div class="card"><h3>To-dos <small>Tap one when it's done</small></h3><div class="checks">${todoRows().join('') || '<div class="empty">Nothing on the to-do list.</div>'}</div></div>
+      <div class="card"><h3>Groceries <small>${arr(g.toBuy).length} to buy</small></h3><div class="checks">${arr(g.toBuy).map(x => listRow('groceries', x, x.name)).join('') || '<div class="empty">The grocery list is empty.</div>'}</div></div>
+      <div class="card"><h3>Meal plan <small>This week</small></h3>${week.map(day => `<div class="day-head"><span>${esc(day.label)}</span></div>
+        ${arr(day.meals).length ? arr(day.meals).map(m => `<div class="chore-row"><span>${esc(mealLine(m))}</span></div>`).join('') : '<div class="faint small" style="padding:2px 0 6px">Nothing planned</div>'}`).join('')}</div>
+    </div>
+    <p class="faint small" style="margin-top:12px">Add to-dos, groceries and meals in the Family Dashboard app.</p>`;
+  }
+  async function listAction(key) {
+    const [kind, ...rest] = key.split(':'); const id = rest.join(':');
+    const undo = Boolean(done[key]);
+    if (undo) delete done[key]; else done[key] = Date.now();
+    render();
+    try {
+      const r = await fetch(`/api/lists/${kind}/${encodeURIComponent(id)}/${undo ? 'undo' : 'done'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "That didn't save.");
+      toast(undo ? `Back on the list: ${j.title || ''}` : `Checked off: ${j.title || ''}. Tap again to undo.`);
+    } catch (e) { if (undo) done[key] = Date.now(); else delete done[key]; render(); toast(e.message); }
+  }
+
+  // music playing on the server's speaker: what it is, and a button to listen here
+  const player = new Audio();
+  let listening = false;
+  function musicCard() {
+    const np = state.data?.music;
+    if (!np || !np.playing || state.data?.layout?.music === false) { if (listening) stopListening(); return ''; }
+    return `<div class="card np-card">${np.art ? `<img class="art" alt="" src="${esc(np.art)}">` : ''}<div style="min-width:0">
+      <div class="eyebrow">Now playing</div><b class="one">${esc(np.title || 'Playing from ' + (np.sourceName || 'the speaker'))}</b>
+      <div class="muted small one">${esc(np.artist || np.sourceName || '')}</div></div>
+      ${np.stream ? `<button class="btn" data-listen="1">${listening ? 'Stop' : 'Listen here'}</button>` : ''}</div>`;
+  }
+  function stopListening() { listening = false; try { player.pause(); player.removeAttribute('src'); player.load(); } catch (e) { /* nothing playing */ } }
+  function toggleListen() {
+    const np = state.data?.music;
+    if (listening || !np?.stream) stopListening();
+    else { player.src = `${np.stream}?lead=2&t=${Date.now()}`; listening = true; player.play().catch(() => { listening = false; toast("This browser wouldn't start the music."); render(); }); }
+    render();
+  }
+
+  // + Add event: the computer's (or phone's) own calendar saves it, then it syncs to the family calendar
+  function openAddEvent() {
+    const ov = $('#overlay');
+    ov.className = 'overlay'; ov.hidden = false;
+    const today = new Date(); const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const who = state.who !== 'all' ? people().find(p => p.id === state.who)?.name || '' : '';
+    ov.innerHTML = `<form class="sheet" id="addEv" role="dialog" aria-label="Add an event"><h2>Add an event</h2>
+      <label class="row"><span>What</span><input name="title" required placeholder="Soccer practice"></label>
+      <label class="row"><span>Who</span><select name="who"><option value="">The whole family</option>${people().map(p => `<option${p.name === who ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <label class="row"><span>Day</span><input name="date" type="date" value="${iso}" required></label>
+      <label class="row"><span>Starts</span><input name="start" type="time"></label>
+      <label class="row"><span>Ends</span><input name="end" type="time"></label>
+      <label class="row"><span>Where</span><input name="where" placeholder="Optional"></label>
+      <p class="muted small">This opens the event in this computer's calendar app. Save it to the family calendar so it shows on the TV. Leave the times empty for an all-day event.</p>
+      <div class="actions"><button type="button" class="btn" data-close>Cancel</button> <button class="btn primary">Add to calendar</button></div></form>`;
+    $('#addEv').onsubmit = (e) => {
+      e.preventDefault();
+      const q = new URLSearchParams();
+      for (const [k, v] of new FormData(e.target)) if (String(v).trim()) q.set(k, String(v).trim());
+      closeOverlay();
+      location.href = '/api/event.ics?' + q.toString();
+    };
+    setTimeout(() => $('#addEv input[name="title"]')?.focus(), 50);
   }
 
   // ---- full-screen and travel maps ------------------------------------------------------------
@@ -589,6 +776,10 @@
     if (t.dataset.wx) { state.wx = t.dataset.wx; return load(); }
     if (t.dataset.traveler) { state.traveler = t.dataset.traveler; return renderTravel(); }
     if (t.dataset.chore) return startChore(t.dataset.chore);
+    if (t.dataset.step) return stepAction(t.dataset.step);
+    if (t.dataset.list) return listAction(t.dataset.list);
+    if (t.dataset.listen) return toggleListen();
+    if (t.dataset.addev) return openAddEvent();
     if (t.dataset.kid) {
       const chore = arr(state.data?.chores).find(c => String(c.id) === $('#overlay').dataset.chore);
       closeOverlay();
@@ -611,7 +802,7 @@
   // move between screens, up and down scroll, OK opens the person filter.
   const onTv = new URLSearchParams(location.search).get('display') === 'tv';
   if (onTv) document.body.classList.add('on-tv');
-  const ORDER = ['today', 'calendar', 'weather', 'travel', 'chores'];
+  const ORDER = ['today', 'calendar', 'weather', 'travel', 'chores', 'lists'];
   document.addEventListener('keydown', (e) => {
     state.lastKey = Date.now();
     if (e.key === 'Escape') closeOverlay();

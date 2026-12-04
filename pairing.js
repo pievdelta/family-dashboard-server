@@ -405,6 +405,46 @@ function step(id, ok, title, body, opts) {
   return card(id, ok, title, body, opts);
 }
 
+// 5.19: the setup page's groups, in order; a section not listed here goes under Server
+const GROUPS = [
+  { id: 'start', name: 'Start', ids: ['apps', 'pair', 'devices'] },
+  { id: 'family', name: 'Family', ids: ['calendars', 'chores'] },
+  { id: 'screens', name: 'Screens', ids: ['tvs', 'web', 'music'] },
+  { id: 'extras', name: 'Extras', ids: ['flights', 'ha', 'ai'] },
+  { id: 'server', name: 'Server', ids: ['updates', 'address', 'setup', 'tools'] }
+];
+function sectionId(html) { const m = /^\s*<details id="([^"]+)"/.exec(html); return m ? m[1] : ''; }
+function sectionTitle(html) { const m = /<h2>(?:<span[^>]*>[^<]*<\/span>)?\s*([^<]+)<\/h2>/.exec(html); return m ? m[1].trim() : ''; }
+
+/** Sections grouped under headings, and the sticky bar that jumps to them (with a search box). */
+function groupSections(sections, firstTime = []) {
+  const byGroup = new Map(GROUPS.map(g => [g.id, []]));
+  for (const html of sections) {
+    if (!html) continue;
+    const id = sectionId(html);
+    const g = GROUPS.find(x => x.ids.includes(id)) || GROUPS[GROUPS.length - 1];
+    byGroup.get(g.id).push({ id, html });
+  }
+  for (const list of byGroup.values()) list.sort((a, b) => {
+    const g = GROUPS.find(x => x.ids.includes(a.id) || x.ids.includes(b.id));
+    const ia = g ? g.ids.indexOf(a.id) : -1, ib = g ? g.ids.indexOf(b.id) : -1;
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  const groups = [];
+  if (firstTime.length) groups.push({ id: 'first', name: 'First-time setup', items: firstTime.map(html => ({ id: sectionId(html), html })) });
+  for (const g of GROUPS) if (byGroup.get(g.id).length) groups.push({ ...g, items: byGroup.get(g.id) });
+  const needs = (g) => g.items.some(x => x.html.includes('class="card attention'));
+  const nav = `<nav class="setup-nav" aria-label="Setup sections"><div class="in">
+    <b class="brand">Setup</b>
+    <div class="links">${groups.map(g => `<a href="#g-${g.id}">${esc(g.name)}${needs(g) ? '<i class="dot" title="Needs you"></i>' : ''}</a>`).join('')}</div>
+    <input id="setup-find" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off">
+  </div><div class="jump" id="setup-jump" hidden></div></nav>`;
+  const html = groups.map(g => `<p class="group-title" id="g-${g.id}">${esc(g.name)}</p>
+    <div class="group-jump">${g.items.map(x => `<a href="#${esc(x.id)}" data-open="${esc(x.id)}">${esc(sectionTitle(x.html))}</a>`).join('')}</div>
+    ${g.items.map(x => x.html).join('\n')}`).join('\n') + '<p class="muted small" id="setup-none" hidden>Nothing matches. Try another word.</p>';
+  return { nav, html };
+}
+
 function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, householdId, appPackage, version, db, rulesSource, extras = [], apps = '' }) {
   const fb = (p) => `https://console.firebase.google.com/project/${esc(projectId)}/${p}`;
   // the first-time steps: shown up top while any needs doing, folded into one line once all are done
@@ -475,18 +515,19 @@ function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, h
 
   const banner = extras.filter(x => x.startsWith('<p class="running"') || x.includes('id="firewall"'));
   parts.push(...extras.filter(x => !banner.includes(x)));
-  parts.push(step('web', null, 'Web dashboard and TV page', `<p>Open <a href="/" target="_blank"><code>${esc(serverUrl)}/</code></a> in any browser on your home network: a wall tablet, a laptop or a phone. On a tablet, add it to the home screen so it opens full screen like an app.</p>
-    <p>On a smart TV without the app (LG, Samsung and others), open <code>${esc(serverUrl)}/tv</code> in its web browser for the TV page, made for the remote.</p>`, { note: serverUrl.replace(/^http:\/\//, '') }));
+  parts.push(step('web', null, 'Web pages', `<p>Three pages, no app needed, on any device on your home network:</p>
+    <ul class="weblinks">
+      <li><a href="/" target="_blank">${esc(serverUrl)}/</a> <span class="muted small">for a computer or phone browser, with a light and dark theme</span></li>
+      <li><a href="/touch" target="_blank">${esc(serverUrl)}/touch</a> <span class="muted small">for a tablet on the wall; add it to the Home Screen so it opens full screen</span></li>
+      <li><a href="/tv" target="_blank">${esc(serverUrl)}/tv</a> <span class="muted small">for a smart TV's web browser (LG, Samsung and others), made for the remote</span></li>
+    </ul>`, { note: serverUrl.replace(/^http:\/\//, '') }));
   parts.push(step('address', null, 'Keep this address', `<p>This computer is at <code>${esc(serverUrl.replace(/^http:\/\//, '').replace(/:\d+$/, ''))}</code> on your home network. Your router can hand it a new one, after a restart for example. The phone app, the Roku and Android TV find it again by themselves, but a TV page bookmarked in a TV's web browser can't.</p>
     <p>To keep the address from changing, open your router's settings page (often <code>192.168.0.1</code> or <code>192.168.1.1</code>; it's on a sticker on the router) and look for <b>DHCP reservation</b> or <b>Address reservation</b>. Reserve this address for this computer. Nothing changes on the computer itself.</p>
     <p>If a Roku doesn't find this server by itself, press <b>*</b> on its remote and set the home server address to <code>${esc(serverUrl)}</code>.</p>`));
-  const page = [
-    ...(setupDone ? [] : ['<p class="group-title">First-time setup</p>', ...setupSteps]),
-    ...top,
-    '<p class="group-title">Your dashboard</p>',
-    ...parts,
-    ...(setupDone ? ['<p class="group-title">Connection</p>', step('setup', true, 'Firebase and security', setupSteps.join('').replace(/<details /g, '<details data-inner="1" '), { note: 'All set' })] : [])
-  ];
+  // 5.19: sections in groups, with a bar to jump between them
+  const all = [...top, ...parts];
+  if (setupDone) all.push(step('setup', true, 'Firebase and security', setupSteps.join('').replace(/<details /g, '<details data-inner="1" '), { note: 'All set' }));
+  const page = groupSections(all, setupDone ? [] : setupSteps);
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Family Dashboard setup</title>
@@ -514,9 +555,9 @@ function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, h
   ul.devices { list-style:none; padding:0; margin:0; } ul.devices li { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--line); gap:12px; }
   ul.devices li:first-child { border-top:0; } ul.devices small { display:block; }
   ${SETUP_CSS}
-</style></head><body><main>
+</style></head><body>${page.nav}<main>
 <h1>Family Dashboard setup</h1>${banner.join('')}<p class="muted">Server ${esc(version)}. This page only opens on your home network.</p>
-${page.join('\n')}
+${page.html}
 ${SETUP_JS}
 </main></body></html>`;
 }

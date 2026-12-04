@@ -238,3 +238,24 @@ a { color: var(--accent); }
 /* On a TV (?display=tv) the browser is 960 wide, which would otherwise stack Today into one
    column like a phone. A TV is wide: keep the two columns. */
 .on-tv .grid-today { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+
+/* 5.19: lists, routines, music, add an event */
+.checks { display: grid; }
+.check { display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center; text-align: left; padding: 9px 6px; border-radius: 10px; width: 100%; }
+.check + .check { border-top: 1px solid var(--line); }
+.check:hover { background: var(--raised); }
+.check .box { width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--text2); display: grid; place-items: center; font-size: 14px; font-weight: 800; color: #fff; }
+.check.on .box { background: var(--good); border-color: var(--good); }
+.check.on .t { text-decoration: line-through; color: var(--text2); }
+.link { color: var(--accent); font-weight: 700; font-size: inherit; padding: 0; text-transform: none; letter-spacing: 0; }
+.link:hover { text-decoration: underline; }
+.lists { display: grid; gap: var(--gap); grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+@media (max-width: 1100px) { .lists { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 720px) { .lists { grid-template-columns: 1fr; } }
+.routines { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-bottom: var(--gap); align-items: start; }
+.np-card { display: flex; align-items: center; gap: 14px; }
+.np-card .art { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex: none; }
+.np-card > div { flex: 1; }
+.np-card .btn { margin-left: auto; flex: none; }
+.one { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet input:not([type="checkbox"]), .sheet select { font: inherit; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; width: 60%; }

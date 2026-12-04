@@ -238,7 +238,7 @@ await test('server starts and answers', async () => {
     const touchPage = await (await fetch(`${base}/touch`)).text();
     assert.match(touchPage, /FD_TOUCH/, 'the touch page is at /touch');
     assert.equal((await fetch(`${base}/web/tv.js`)).status, 200);
-    assert.match(setup, /\/touch/, 'the apps card lists the touch page');
+    assert.match(setup, /href="[^"]*\/touch"/, 'the apps card links the touch page');
     const ics = await fetch(`${base}/api/event.ics?title=Soccer&who=Maya&date=2026-12-05&start=16:30&end=17:30&where=Lakeside%20Park`);
     assert.equal(ics.status, 200);
     const icsBody = await ics.text();

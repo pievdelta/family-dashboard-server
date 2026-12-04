@@ -65,10 +65,14 @@ export async function appsCard(serverUrl, { canPair = true } = {}) {
   const tvPage = `${serverUrl}/tv`;
   return card('apps', null, 'Get the apps', `
     <p class="muted">Pick the device to set up. You'll see just that app's code, then the pairing code.</p>
-    <h3>Phones and tablets</h3><div class="apps">${phones}
-      <div class="app plain"><b>No app? Use the touch page</b><small>For an old iPad or any tablet on the wall: open <code>${esc(serverUrl)}/touch</code> in its browser and add it to the Home Screen</small></div></div>
-    <h3>TVs</h3><div class="apps">${tvs}
-      <div class="app plain"><b>Any TV's web browser</b><small>LG, Samsung and other smart TVs: open <code>${esc(tvPage)}</code></small></div></div>
+    <h3>Phones and tablets</h3><div class="apps">${phones}</div>
+    <h3>TVs</h3><div class="apps">${tvs}</div>
+    <h3>No app needed</h3>
+    <ul class="weblinks">
+      <li><a href="${esc(tvPage)}" target="_blank" rel="noopener">${esc(tvPage)}</a> <span class="muted small">for a smart TV's web browser (LG, Samsung and others)</span></li>
+      <li><a href="${esc(serverUrl)}/touch" target="_blank" rel="noopener">${esc(serverUrl)}/touch</a> <span class="muted small">for a tablet on the wall; add it to the Home Screen</span></li>
+      <li><a href="${esc(serverUrl)}/" target="_blank" rel="noopener">${esc(serverUrl)}/</a> <span class="muted small">for a computer or phone browser</span></li>
+    </ul>
     <dialog id="app-box"><button type="button" class="close" aria-label="Close">&times;</button>${panels}
       <div class="panel" data-for="pair" hidden><h3>Pair this device</h3>
         <img class="big" alt="Pairing QR code"><p>In the app choose <b>Connect to your family dashboard</b> and scan this code, or type <b class="code"></b>.</p>
@@ -95,7 +99,8 @@ export const SETUP_CSS = `
   .app { display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; padding:12px; border:1px solid var(--line); border-radius:12px; text-decoration:none; color:var(--ink); background:var(--bg); }
   .app img { width:110px; height:110px; border-radius:8px; background:#fff; padding:4px; }
   .app b { font-size:15px; } .app small { font-size:12px; line-height:1.35; }
-  .app.plain { justify-content:center; }
+  .weblinks { margin:4px 0 0; padding-left:18px; line-height:1.9; }
+  .weblinks a { font-family:ui-monospace, Menlo, monospace; word-break:break-all; }
   button.app { font:inherit; cursor:pointer; min-height:72px; justify-content:center; }
   .app:hover, button.app:focus-visible { border-color:var(--green); }
   #app-box { border:1px solid var(--line); border-radius:16px; background:var(--card); color:var(--ink); max-width:420px; width:calc(100% - 32px); padding:22px; text-align:center; }
@@ -104,7 +109,22 @@ export const SETUP_CSS = `
   #app-box img.big { width:240px; height:240px; background:#fff; padding:8px; border-radius:12px; }
   #app-box .code { font-size:22px; letter-spacing:.08em; }
   #app-box h3 small { display:block; font-weight:400; font-size:13px; margin-top:2px; }
-  .group-title { margin:22px 4px 4px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }`;
+  .group-title { margin:28px 4px 4px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:700; scroll-margin-top:84px; }
+  details.card { scroll-margin-top:84px; }
+  [hidden] { display:none !important; }
+  .group-jump { display:flex; flex-wrap:wrap; gap:6px 14px; margin:0 4px 6px; font-size:14px; }
+  .group-jump a { text-decoration:none; } .group-jump a:hover { text-decoration:underline; }
+  .setup-nav { position:sticky; top:0; z-index:5; background:color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  .setup-nav .in { max-width:760px; margin:0 auto; padding:10px 16px; display:flex; gap:14px; align-items:center; }
+  .setup-nav .brand { font-size:15px; }
+  .setup-nav .links { display:flex; gap:4px; overflow-x:auto; flex:1; scrollbar-width:none; }
+  .setup-nav .links a { white-space:nowrap; padding:6px 10px; border-radius:999px; color:var(--ink); text-decoration:none; font-size:14px; font-weight:600; position:relative; }
+  .setup-nav .links a:hover, .setup-nav .links a.here { background:var(--line); }
+  .setup-nav .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--orange); margin-left:5px; vertical-align:2px; }
+  .setup-nav input { width:170px; font:inherit; font-size:14px; padding:7px 12px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  .setup-nav .jump { max-width:760px; margin:0 auto; padding:0 16px 10px; display:flex; flex-wrap:wrap; gap:6px; }
+  .setup-nav .jump a { font-size:14px; padding:4px 10px; border-radius:999px; background:var(--card); border:1px solid var(--line); text-decoration:none; }
+  @media (max-width:620px) { .setup-nav .in { flex-wrap:wrap; } .setup-nav .brand { display:none; } .setup-nav input { width:100%; order:3; } .setup-nav .links { order:2; } }`;
 
 export const SETUP_JS = `<script>
 (function () {
@@ -135,6 +155,45 @@ export const SETUP_JS = `<script>
     box.addEventListener('click', function (e) { if (e.target === box) box.close(); });
     box.addEventListener('close', function () { if (box.querySelector('[data-for="pair"]').hidden === false) location.reload(); });
   }
+  // 5.19: jump links open the section they point at
+  function openSection(id) { var d = document.getElementById(id); if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView({ block: 'start' }); } }
+  document.querySelectorAll('[data-open]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); openSection(a.dataset.open); history.replaceState(null, '', '#' + a.dataset.open); }); });
+  // 5.19: the bar shows which group you're in
+  var titles = Array.prototype.slice.call(document.querySelectorAll('.group-title'));
+  var links = document.querySelectorAll('.setup-nav .links a');
+  function here() {
+    var cur = titles[0];
+    titles.forEach(function (t) { if (!t.hidden && t.getBoundingClientRect().top < 120) cur = t; });
+    links.forEach(function (a) { a.classList.toggle('here', cur && a.getAttribute('href') === '#' + cur.id); });
+  }
+  window.addEventListener('scroll', here, { passive: true }); here();
+  // 5.19: find a setting: shows only the sections with that word, and a link to each
+  var find = document.getElementById('setup-find'), jump = document.getElementById('setup-jump');
+  if (find) find.addEventListener('input', function () {
+    var q = find.value.trim().toLowerCase(), shown = [];
+    window.scrollTo(0, 0);
+    document.querySelectorAll('details.card:not([data-inner])').forEach(function (d) {
+      var hit = !q || d.textContent.toLowerCase().indexOf(q) >= 0;
+      d.hidden = !hit;
+      if (hit && q) shown.push(d);
+    });
+    titles.forEach(function (t) {
+      var any = false, n = t.nextElementSibling;
+      while (n && !n.classList.contains('group-title')) { if (n.tagName === 'DETAILS' && !n.hidden) any = true; n = n.nextElementSibling; }
+      t.hidden = Boolean(q) && !any;
+      if (t.nextElementSibling && t.nextElementSibling.classList.contains('group-jump')) t.nextElementSibling.hidden = Boolean(q);
+    });
+    document.getElementById('setup-none').hidden = !q || shown.length > 0;
+    jump.hidden = !q || !shown.length;
+    jump.innerHTML = '';
+    shown.forEach(function (d) {
+      var a = document.createElement('a'); a.href = '#' + d.id;
+      a.textContent = (d.querySelector('summary h2') || d).textContent.replace(/^[\u2713!\u2022]\s*/, '').trim();
+      a.addEventListener('click', function (e) { e.preventDefault(); openSection(d.id); });
+      jump.appendChild(a);
+    });
+    here();
+  });
   document.querySelectorAll('details.card').forEach(function (d) {
     if (d.dataset.keep === '1') return;
     if (d.id === open) d.open = true;

@@ -44,8 +44,9 @@ after a power cut.
 ## Web page
 
 `http://<server address>:3000/` is the family dashboard for a computer or phone browser:
-it fills the window, has a light and a dark theme (the gear button), and shows the
-calendar, weather, travel, chores and lists.
+it fills the window, has a light and a dark theme (the menu button), and shows the
+calendar, weather, travel, chores and routines, and a Lists tab with to-dos, groceries and
+the meal plan (click to check things off). Pick a person to see their own view.
 
 ## Touch page for a tablet (like a Skylight)
 

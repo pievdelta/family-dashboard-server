@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.19.0
+- Web page ("/"): a Lists tab with to-dos and the grocery list (click to check off) and this week's meal plan. Today shows to-dos, groceries and tonight's dinner, and a kid's routine when they're picked; each person sees their own cards, like on the TV.
+- Web page: the Chores tab starts with each kid's morning and evening routine; click a step to check it off.
+- Web page: a "Now playing" card when music is on, with Listen here; and + Add event on Today, which opens the event in the computer's calendar app.
+- Setup page: a bar at the top to jump between groups (Start, Family, Screens, Extras, Server), a quick link to each section, and a search box to find a setting. A dot marks a group that needs you.
+- Setup page: the web pages (/, /touch and /tv) are plain links you can click or copy, under Get the apps and in Web pages.
+
 ## 5.18.3
 - Fixed: two chores with the same name at the same time (two kids' "Brush teeth" at 7:00 AM) showed as one on the calendar. Chores and to-dos are never merged now.
 - The app's Today list gets all of today's events, not only the 12 a TV has room for.
