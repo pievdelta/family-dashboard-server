@@ -40,7 +40,10 @@ export function setupRoutines(app, { db, householdId, liveData, choresOn, displa
     if (!db()) return res.redirect('/setup#chores');
     const b = req.body || {};
     try {
-      if (b.enabled !== undefined) {
+      if (b.routinesOnCalendar !== undefined) {
+        await root().set({ routinesOnCalendar: b.routinesOnCalendar === '1' }, { merge: true });
+        note = b.routinesOnCalendar === '1' ? 'Routine steps show on the calendar again.' : "Routine steps are off the calendar. Each kid's routine checklist still has them.";
+      } else if (b.enabled !== undefined) {
         await root().set({ choresEnabled: b.enabled === '1' }, { merge: true });
         note = b.enabled === '1' ? 'Chores are on.' : 'Chores are off. The TVs and the app hide them; nothing was deleted.';
       } else if (b.add) {
@@ -85,6 +88,10 @@ export function setupRoutines(app, { db, householdId, liveData, choresOn, displa
     if (on) {
       const list = kids();
       body += '<h3 style="margin:18px 0 4px">Routines</h3><p class="muted small">Daily steps for each kid. Morning steps (before noon) and evening steps (4 PM on) show up as a checklist when that kid is picked on the TV, with a streak for days in a row. Steps worth nothing don\'t need a parent\'s OK. The app edits the same list.</p>';
+      const onCal = liveData.household?.routinesOnCalendar !== false;
+      body += `<form method="post" action="/setup/chores" class="row" style="margin:8px 0"><input type="hidden" name="routinesOnCalendar" value="${onCal ? '0' : '1'}">
+        <span style="flex:1">${onCal ? 'Routine steps also show on the <b>calendar</b>.' : 'Routine steps are <b>off the calendar</b>; they show only in each kid\'s routine checklist.'}</span>
+        <button class="quiet">${onCal ? 'Keep them off the calendar' : 'Show them on the calendar'}</button></form>`;
       if (!list.length) body += '<p class="muted">Add your kids in the app first.</p>';
       for (const k of list) {
         const mine = liveData.chores.filter(c => (c.repeat || 'NONE') === 'DAILY' && c.assignedTo === k.id)

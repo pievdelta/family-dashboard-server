@@ -61,6 +61,13 @@ await test('planned meals join the calendar; pantry goes to the meal AI', async 
   ], memberForUser: () => null, fmt, now });
   assert.deepEqual(ev.map(e => e.title), ['Dinner: Tacos', 'Lunch: Soup']);
   assert.equal(ev[0].isAllDay, true); assert.equal(ev[1].timeLabel, '12:30 PM'); assert.equal(ev[0].kind, 'meal');
+  // a kid's routine step can stay off the calendar; other timed chores stay on
+  const choreList = [{ id: 'r', title: 'Brush teeth', repeat: 'DAILY', assignedTo: 'k1', timeOfDay: '07:00' }, { id: 'w', title: 'Trash', repeat: 'WEEKLY', days: [4], assignedTo: 'k1', timeOfDay: '18:00' }];
+  const withSteps = buildTaskEvents({ chores: choreList, memberForUser: () => null, fmt, now, routineDays: 7 });
+  const without = buildTaskEvents({ chores: choreList, memberForUser: () => null, fmt, now, routineDays: 7, routinesOnCalendar: false });
+  assert.ok(withSteps.some(e => e.title.includes('Brush teeth')));
+  assert.ok(!without.some(e => e.title.includes('Brush teeth')), 'routine steps off the calendar');
+  assert.ok(without.some(e => e.title.includes('Trash')), 'a weekly chore with a time stays');
   const p = mealPrompt({ kids: [], groceries: { toBuy: [], recent: ['chicken'], pantry: ['rice', 'pasta'] }, planned: ['2026-11-19: Tacos'], today: '2026-11-19' });
   assert.match(p.prompt, /Pantry staples they always have: rice, pasta/);
   assert.match(p.prompt, /don't repeat these\): 2026-11-19: Tacos/);

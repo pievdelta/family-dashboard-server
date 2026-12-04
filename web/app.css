@@ -259,3 +259,12 @@ a { color: var(--accent); }
 .np-card .btn { margin-left: auto; flex: none; }
 .one { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet input:not([type="checkbox"]), .sheet select { font: inherit; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; width: 60%; }
+/* 5.19.3: full-screen radar stays square, as big as the window allows */
+.radar-full { background: #0b1611; }
+.radar-full .map { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, 100vh); height: min(100vw, 100vh); aspect-ratio: 1; }
+.card.radar.click { cursor: pointer; }
+/* 5.19.3: switch the big map between people */
+.map-people { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; padding: 8px; border-radius: 999px; background: rgba(11,22,17,.86); max-width: calc(100% - 32px); overflow-x: auto; }
+.map-people button { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; color: #F4EFE6; font-weight: 700; white-space: nowrap; }
+.map-people button i { width: 10px; height: 10px; border-radius: 50%; }
+.map-people button.on { background: #F4EFE6; color: #0b1611; }

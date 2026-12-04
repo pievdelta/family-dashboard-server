@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.19.3
+- Today's stops: a location like "Microsoft Teams Meeting; 123 Main St" counts as in person (the address part), and an address with a suite, room or floor number is found on the map without it.
+- Setup page: a Today's stops section lists every event today with a location and says why any were left off the map (online meeting, nobody's event, an address the map couldn't find).
+- Setup page: a Dashboard button in the top bar goes back to the web page.
+- Chores and routines (setup page): keep routine steps off the calendar. Each kid's routine checklist still has them.
+- Radar: the dot is where your town really is, not the middle of the map. Web page: click the radar for full screen.
+- Web page: the big map switches between people (buttons along the bottom, or the left and right arrow keys), like the TV.
+
 ## 5.19.2
 - Fixed: in-person meetings on a work calendar never showed in Today's stops. They do now (unless Flights is set to treat work events as client bookings).
 - Web page: when the day's stops are all done, the Travel card says so ("1 stop today, done") instead of "Nothing away from home today".

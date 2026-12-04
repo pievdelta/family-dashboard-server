@@ -24,7 +24,7 @@ function parseTime(text) {
  * Builds calendar-shaped items. `fmt` holds the server's time-zone helpers so
  * these line up exactly with events from the calendar feeds.
  */
-export function buildTaskEvents({ chores = [], todos = [], meals = [], users = [], memberForUser, fmt, now = new Date(), routineDays = 7 }) {
+export function buildTaskEvents({ chores = [], todos = [], meals = [], users = [], memberForUser, fmt, now = new Date(), routineDays = 7, routinesOnCalendar = true }) {
   const { toNyIsoDate, getNyHourMinute, wkFmt, monShortFmt, monFullFmt, dateLblFmt, timeLblFmt } = fmt;
   const out = [];
   const todayIso = toNyIsoDate(now);
@@ -95,6 +95,8 @@ export function buildTaskEvents({ chores = [], todos = [], meals = [], users = [
       continue;
     }
     if (!time) continue; // repeating chores without a time stay on the Chores screen only
+    // 5.19.3: a kid's daily routine steps can stay off the calendar (the routine checklist still has them)
+    if (!routinesOnCalendar && repeat === 'DAILY' && c.assignedTo) continue;
     const days = Array.isArray(c.days) ? c.days.map(Number).filter(d => d >= 0 && d <= 6) : [];
     const doneIso = c.lastCompletedAt ? toNyIsoDate(new Date(Number(c.lastCompletedAt))) : '';
     for (let i = 0; i < routineDays; i++) {

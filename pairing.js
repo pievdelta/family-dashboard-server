@@ -408,7 +408,7 @@ function step(id, ok, title, body, opts) {
 // 5.19: the setup page's groups, in order; a section not listed here goes under Server
 const GROUPS = [
   { id: 'start', name: 'Start', ids: ['apps', 'pair', 'devices'] },
-  { id: 'family', name: 'Family', ids: ['calendars', 'chores'] },
+  { id: 'family', name: 'Family', ids: ['calendars', 'stops', 'chores'] },
   { id: 'screens', name: 'Screens', ids: ['tvs', 'web', 'music'] },
   { id: 'extras', name: 'Extras', ids: ['flights', 'ha', 'ai'] },
   { id: 'server', name: 'Server', ids: ['updates', 'address', 'setup', 'tools'] }
@@ -435,7 +435,7 @@ function groupSections(sections, firstTime = []) {
   for (const g of GROUPS) if (byGroup.get(g.id).length) groups.push({ ...g, items: byGroup.get(g.id) });
   const needs = (g) => g.items.some(x => x.html.includes('class="card attention'));
   const nav = `<nav class="setup-nav" aria-label="Setup sections"><div class="in">
-    <b class="brand">Setup</b>
+    <a class="back" href="/" title="Back to the dashboard">&#8592; Dashboard</a>
     <div class="links">${groups.map(g => `<a href="#g-${g.id}">${esc(g.name)}${needs(g) ? '<i class="dot" title="Needs you"></i>' : ''}</a>`).join('')}</div>
     <input id="setup-find" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off">
   </div><div class="jump" id="setup-jump" hidden></div></nav>`;

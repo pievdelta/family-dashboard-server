@@ -342,8 +342,22 @@
     const over = Array.isArray(w.radarOverlayTiles) ? w.radarOverlayTiles : [];
     if (base.length !== 9) return '';
     const cell = (t, i) => `<img alt="" src="${esc(t)}" style="left:${(i % 3) * 33.333}%;top:${Math.floor(i / 3) * 33.333}%;width:33.4%;height:33.4%">`;
-    return `<div class="card radar"><h3>Radar <small>Green and yellow show rain</small></h3><div class="map">${base.map(cell).join('')}${over.length === 9 ? over.map(cell).join('') : ''}
-      <div class="pin" style="left:50%;top:50%"><i style="background:var(--accent)"></i></div></div></div>`;
+    return `<div class="card radar click" data-open="radar"><h3>Radar <small>Green and yellow show rain · Click for full screen</small></h3>${radarMap(w)}</div>`;
+  }
+  // the 3x3 radar, with the dot where the place really is (server 5.19.3; older ones: the middle)
+  function radarMap(w) {
+    const base = arr(w.radarBaseTiles), over = arr(w.radarOverlayTiles);
+    const cell = (t, i) => `<img alt="" src="${esc(t)}" style="left:${(i % 3) * 33.333}%;top:${Math.floor(i / 3) * 33.333}%;width:33.4%;height:33.4%">`;
+    const h = w.radarHome || { x: 0.5, y: 0.5 };
+    return `<div class="map">${base.map(cell).join('')}${over.length === 9 ? over.map(cell).join('') : ''}
+      <div class="pin" style="left:${(h.x * 100).toFixed(2)}%;top:${(h.y * 100).toFixed(2)}%"><i style="background:var(--accent)"></i></div></div>`;
+  }
+  function openRadar() {
+    const w = state.data?.weather || {};
+    if (arr(w.radarBaseTiles).length !== 9) return;
+    const ov = $('#overlay');
+    ov.className = 'overlay map-full'; ov.hidden = false;
+    ov.innerHTML = `<div class="fullmap radar-full">${radarMap(w)}<div class="head"><span class="eyebrow">Radar</span><b>${esc(w.locationName || w.name || 'Weather radar')}</b><div class="small" style="opacity:.8">Green and yellow show rain</div></div><button class="close" data-close aria-label="Close">×</button></div>`;
   }
 
   function renderWeather() {
@@ -638,13 +652,21 @@
     return state.traveler;
   }
   let fullMapTimer = null;
+  // 5.19.3: the people the big map can show (the bus rider first), to switch between
+  function mapPeople() { return travelMembers().map(m => ({ id: String(m.id).toLowerCase(), name: titleCase(m.name), color: css(m.colorHex) })); }
   async function openFullMap(who) {
     const ov = $('#overlay');
+    // a person picked on the page: their map first
+    if (state.who !== 'all' && mapPeople().some(p => p.id === state.who)) who = state.who;
     ov.className = 'overlay map-full';
     ov.hidden = false;
-    ov.innerHTML = `<div class="fullmap"><div id="fullMap" class="map"></div><div class="head" id="fmHead"><span class="eyebrow">Map</span><b>Loading...</b></div><button class="close" data-close aria-label="Close">×</button></div>`;
+    const ps = mapPeople();
+    ov.innerHTML = `<div class="fullmap"><div id="fullMap" class="map"></div><div class="head" id="fmHead"><span class="eyebrow">Map</span><b>Loading...</b></div><button class="close" data-close aria-label="Close">×</button>
+      ${ps.length > 1 ? `<div class="map-people">${ps.map(p => `<button data-mapwho="${esc(p.id)}" class="${p.id === who ? 'on' : ''}"><i style="background:${p.color}"></i>${esc(p.name)}</button>`).join('')}</div>` : ''}</div>`;
     state.mapWho = null;
+    state.fullWho = who;
     const paint = async () => {
+      who = state.fullWho;
       const m = await loadMap(who, $('#fullMap'));
       const head = $('#fmHead');
       if (m && head) {
@@ -653,6 +675,9 @@
       }
     };
     await paint();
+    window.onfdswitch && window.removeEventListener('fd-map-switch', window.onfdswitch);
+    window.onfdswitch = () => paint();
+    window.addEventListener('fd-map-switch', window.onfdswitch);
     // turned the tablet, resized the window: rebuild for the new shape instead of stretching
     let resizeTimer = null;
     window.onresize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (!$('#overlay').hidden && $('#fullMap')) paint(); }, 300); };
@@ -751,6 +776,13 @@
       if (document.fullscreenElement) document.exitFullscreen?.(); else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
     };
   }
+  function switchFullMap(id) {
+    if (!$('#fullMap')) return;
+    state.fullWho = id;
+    document.querySelectorAll('.map-people button').forEach(b => b.classList.toggle('on', b.dataset.mapwho === id));
+    const head = $('#fmHead'); if (head) head.innerHTML = '<span class="eyebrow">Map</span><b>Loading...</b>';
+    window.dispatchEvent(new Event('fd-map-switch'));
+  }
   function closeOverlay() {
     const ov = $('#overlay');
     ov.hidden = true; ov.innerHTML = ''; delete ov.dataset.chore;
@@ -798,6 +830,8 @@
       return;
     }
     if (t.dataset.open === 'map') return openFullMap(busRider());
+    if (t.dataset.open === 'radar') return openRadar();
+    if (t.dataset.mapwho) return switchFullMap(t.dataset.mapwho);
     if (t.dataset.go) return go(t.dataset.go);
   });
   // On a TV (the Android TV app opens ?display=tv) the remote's left and right
@@ -808,6 +842,15 @@
   document.addEventListener('keydown', (e) => {
     state.lastKey = Date.now();
     if (e.key === 'Escape') closeOverlay();
+    // the big map: left and right go through the people, like on the TV
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && $('#fullMap') && !$('#overlay').hidden) {
+      const ps = mapPeople();
+      if (ps.length > 1) {
+        const i = Math.max(0, ps.findIndex(p => p.id === state.fullWho));
+        e.preventDefault();
+        return switchFullMap(ps[(i + (e.key === 'ArrowRight' ? 1 : ps.length - 1)) % ps.length].id);
+      }
+    }
     if (!onTv) return;
     // The Android TV app may add its own remote navigation (SpatialNavigation), which can
     // reach every button. Then the arrows are its job.

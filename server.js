@@ -24,6 +24,7 @@ import { createMusic } from './music.js';
 import { createFlights } from './flights.js';
 import { setupRoutines } from './setup-routines.js';
 import { setupCalendars } from './setup-calendars.js';
+import { card } from './setup-ui.js';
 import { buildRoutines, needsApproval, nextStreak, isRoutineChore } from './routines.js';
 
 // what a screen that isn't a named TV shows (a browser, an older Roku)
@@ -1099,7 +1100,8 @@ function buildCalendarPayloadFromCache(users = [], overviewMem = 'all') {
 
   // chores and to-dos with a day (and maybe a time) join the calendar
   const taskEvents = db ? buildTaskEvents({
-    chores: liveData.chores, todos: liveData.todos, meals: liveData.meals, users: liveData.users, memberForUser, fmt: TASK_FMT, now
+    chores: liveData.chores, todos: liveData.todos, meals: liveData.meals, users: liveData.users, memberForUser, fmt: TASK_FMT, now,
+    routinesOnCalendar: liveData.household?.routinesOnCalendar !== false
   }) : [];
 
   for (const rawEv of [...cachedExpandedEvents, ...taskEvents]) {
@@ -1200,12 +1202,17 @@ function buildCalendarPayloadFromCache(users = [], overviewMem = 'all') {
 const geocodeCache = new Map();
 const routeCache = new Map();
 
+const VIRTUAL_RE = /^(https?:|zoom|microsoft\s*teams|teams\s*meeting|webex|google\s*meet|online|virtual|tbd|none|n\/a)/i;
+/**
+ * 5.19.3: the place in an event's location, without the video links. Outlook joins rooms and
+ * links with ";" ("Microsoft Teams Meeting; 123 Main St"), so each part is checked; '' if none.
+ */
+function physicalPart(locStr) {
+  const parts = String(locStr || '').split(/;|\n/).map(x => x.replace(/https?:\/\/\S+/gi, '').trim()).filter(Boolean);
+  return parts.find(x => x.length >= 4 && !VIRTUAL_RE.test(x)) || '';
+}
 function isPhysicalLocation(locStr) {
-  if (!locStr || locStr.length < 4) return false;
-  if (/^(https?:|zoom|microsoft\s*teams|teams\s*meeting|webex|google\s*meet|online|virtual|tbd|none)/i.test(locStr.trim())) {
-    return false;
-  }
-  return true;
+  return Boolean(physicalPart(locStr));
 }
 
 // OpenStreetMap's address search allows about one request a second: space them out,
@@ -1213,7 +1220,16 @@ function isPhysicalLocation(locStr) {
 const geocodeMisses = new Map();
 let geocodeNextAt = 0;
 async function geocodeAddress(addressStr) {
+  const place = physicalPart(addressStr) || String(addressStr || '');
+  const found = await geocodeOne(place);
+  if (found) return found;
+  // "Suite 200", "Room 4", "2nd Floor" and the like stop the map search from finding a building
+  const plain = place.replace(/(^|,)\s*(suite|ste\.?|room|rm\.?|floor|fl\.?|unit|bldg\.?|building|conference room|conf\.? room)\s*[\w-]*\s*(?=,|$)/gi, '$1').replace(/\s*#\s*\w+/g, '').replace(/,\s*,/g, ',').replace(/^\s*,|,\s*$/g, '').trim();
+  return plain && plain !== place ? geocodeOne(plain) : null;
+}
+async function geocodeOne(addressStr) {
   const key = addressStr.toLowerCase().trim();
+  if (!key) return null;
   if (geocodeCache.has(key)) return geocodeCache.get(key);
   if (Date.now() - (geocodeMisses.get(key) || 0) < 6 * 3600000) return null;
 
@@ -1293,6 +1309,27 @@ let cachedTransportMembers = [];
 // order, with the drive to each (from home, or from the stop before when they go straight
 // on) and when to leave. Work-calendar events stay off: meetings at the office aren't trips.
 const MAX_STOPS = 6;
+let stopsReport = [];
+/** 5.19.3: every event today with a place, and whether it made someone's stops (for the setup page). */
+async function buildStopsReport(categories, nowMs) {
+  const today = toNyIsoDate(new Date(nowMs));
+  const out = [];
+  for (const ev of cachedExpandedEvents) {
+    if (ev.isAllDay || ev.isoDate !== today || !String(ev.location || '').trim()) continue;
+    const who = matchEventToCategories(ev.title, ev.description, ev.location, ev.sourceType, categories);
+    const names = MEMBERS.filter(m => who.memberKeys.includes(m.id)).map(m => m.name);
+    let why = '';
+    if (!isPhysicalLocation(ev.location)) why = 'Online meeting (no street address)';
+    else if (flights.isFlightEvent(ev)) why = 'A flight (Travel plans the drive to the airport)';
+    else if (feedKind(ev.sourceType) === 'work' && flights.settings.workIsClients) why = 'Work calendar, and Flights says work events are client bookings';
+    else if (!names.length) why = "Not anyone's (no name or keyword from household.json in the title)";
+    else if ((ev.endMs || ev.startMs) <= nowMs - 3 * 3600000) why = 'Ended more than 3 hours ago';
+    else if (!(await geocodeAddress(ev.location))) why = `The map couldn't find "${physicalPart(ev.location)}". A street address and town works best.`;
+    out.push({ time: ev.timeLabel, title: ev.title, location: ev.location, who: names.join(', '), ok: !why, why });
+  }
+  stopsReport = out;
+}
+
 async function todaysStops(mCfg, categories, nowMs) {
   const today = toNyIsoDate(new Date(nowMs));
   const evs = cachedExpandedEvents
@@ -1318,7 +1355,7 @@ async function todaysStops(mCfg, categories, nowMs) {
       n: out.length + 1,
       title: ev.title,
       time: ev.timeLabel,
-      location: ev.location,
+      location: physicalPart(ev.location) || ev.location,
       lat: at.lat,
       lon: at.lon,
       startMs: ev.startMs,
@@ -1467,6 +1504,7 @@ async function refreshTransportBackgroundCache() {
 
     cachedTransportMembers = updatedMembers;
     cachedNextImminentEventTrip = soonest2HrTrip;
+    await buildStopsReport(categories, nowMs);
   } catch (err) {
     console.error('[Transport] Cache error:', err.message);
   }
@@ -1581,7 +1619,12 @@ function attachRadarTileUrls(hostHeader, wxLocId) {
       radarOverlayTiles.push(`http://${hostHeader}/api/tile?type=radar&z=${rZoom}&x=${tx}&y=${ty}`);
     }
   }
-  return { ...wxData, radarBaseTiles, radarOverlayTiles };
+  // 5.19.3: where the place sits on the 3x3 radar (0 to 1 across and down); the middle tile
+  // holds it, but rarely at its middle (at this zoom a tile is about 200 miles wide)
+  const xf = ((lon + 180) / 360) * n;
+  const yf = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+  const radarHome = { x: (xf - (centerTileX - 1)) / 3, y: (yf - (centerTileY - 1)) / 3 };
+  return { ...wxData, radarBaseTiles, radarOverlayTiles, radarHome };
 }
 
 function getBusMapTiles(lat, lon, zoom = 15, hostHeader = `localhost:${PORT}`) {
@@ -2074,6 +2117,17 @@ const calendarsSection = setupCalendars(app, { members: MEMBERS, dataDir: proces
 const setupSections = setupExtras(app, {
   choresSection,
   calendarsSection,
+  // 5.19.3: what made today's stops, and why the rest didn't
+  stopsSection: () => {
+    const esc = (x) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const rows = stopsReport;
+    const body = rows.length
+      ? `<p class="muted small">Events today with a location. The ones marked Stop show on the map for that person (Travel, and Today with a person picked).</p>
+        <ul class="devices">${rows.map(r => `<li><span><b>${esc(r.time)} ${esc(r.title)}</b>${r.who ? ` <span class="muted">· ${esc(r.who)}</span>` : ''}<small>${esc(r.location)}</small>${r.ok ? '' : `<small class="err">${esc(r.why)}</small>`}</span><span class="${r.ok ? 'running' : 'muted'}">${r.ok ? 'Stop' : 'Left out'}</span></li>`).join('')}</ul>`
+      : '<p class="muted">No events with a location today.</p>';
+    const left = rows.filter(r => !r.ok).length;
+    return card('stops', null, "Today's stops", body, { note: rows.length ? `${rows.length - left} on the map${left ? `, ${left} left out` : ''}` : 'None today' });
+  },
   updater, dataDir: process.cwd(), requestRestart, aiState: () => aiStatus, homeAssistant, displays, music, flights,
   parents: () => liveData.users.filter(u => String(u.role || '').toUpperCase() === 'PARENT' && u.name).map(u => ({ id: u.id, name: u.name }))
 });
