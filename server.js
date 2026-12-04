@@ -1297,7 +1297,8 @@ async function todaysStops(mCfg, categories, nowMs) {
   const today = toNyIsoDate(new Date(nowMs));
   const evs = cachedExpandedEvents
     .filter(ev => !ev.isAllDay && ev.isoDate === today && isPhysicalLocation(ev.location)
-      && !flights.isFlightEvent(ev) && feedKind(ev.sourceType) !== 'work'
+      // a work meeting in person is a stop too; only client bookings (flights' "work is clients") aren't
+      && !flights.isFlightEvent(ev) && !(feedKind(ev.sourceType) === 'work' && flights.settings.workIsClients)
       && (ev.endMs || ev.startMs) > nowMs - 3 * 3600000
       && matchEventToCategories(ev.title, ev.description, ev.location, ev.sourceType, categories).memberKeys.includes(mCfg.id))
     .sort((a, b) => a.startMs - b.startMs)

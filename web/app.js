@@ -231,14 +231,16 @@
     // one person picked and it isn't their bus: their own next stop or trip instead
     const tm = state.who !== 'all' ? travelMembers().find(m => String(m.id).toLowerCase() === state.who) : null;
     const nextStop = tm ? arr(tm.stops).find(st => !st.done) : null;
+    const stopsDone = tm && !nextStop ? arr(tm.stops) : [];
     const trip = tm ? tm.nextEventTrip : null;
     const mine = tm && !busLive;
-    const mineTitle = nextStop ? nextStop.title : trip?.eventTitle || '';
+    const lastStop = stopsDone[stopsDone.length - 1];
+    const mineTitle = nextStop ? nextStop.title : trip?.eventTitle || (lastStop ? (stopsDone.length === 1 ? '1 stop today, done' : `${stopsDone.length} stops today, all done`) : '');
     const mineBig = nextStop?.leaveBy ? 'Leave by ' + nextStop.leaveBy : trip?.leaveBy ? 'Leave by ' + trip.leaveBy : '';
-    const mineSmall = nextStop ? [nextStop.time, nextStop.location].filter(Boolean).join(' · ') : trip ? [trip.eventTime, trip.location].filter(Boolean).join(' · ') : '';
+    const mineSmall = nextStop ? [nextStop.time, nextStop.location].filter(Boolean).join(' · ') : trip ? [trip.eventTime, trip.location].filter(Boolean).join(' · ') : lastStop ? `Last: ${lastStop.title}, ${lastStop.time}` : '';
     const travel = mine ? `<div class="card click" data-open="map"><h3>Travel <small>Tap for the big map</small></h3>
       <div class="travel-mini">${miniMap({ tiles: bus.tiles })}<div style="min-width:0">
-        <div class="eyebrow">${nextStop ? "Today's next stop" : 'Next trip'}</div>
+        <div class="eyebrow">${nextStop ? "Today's next stop" : trip ? 'Next trip' : lastStop ? "Today's stops" : 'Next trip'}</div>
         <div class="muted">${esc(mineTitle || 'Nothing away from home today')}</div>
         <div class="big-stat">${esc(mineBig)}</div>
         <div class="faint small">${esc(mineSmall)}</div>

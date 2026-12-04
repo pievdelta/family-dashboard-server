@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.19.2
+- Fixed: in-person meetings on a work calendar never showed in Today's stops. They do now (unless Flights is set to treat work events as client bookings).
+- Web page: when the day's stops are all done, the Travel card says so ("1 stop today, done") instead of "Nothing away from home today".
+
 ## 5.19.1
 - Fixed: when one meeting in a repeating series was changed (a new place, a new time, or canceled), the TV kept showing the series' original, like the old Zoom link. The changed meeting now shows instead, at its new time and place, and a canceled one disappears.
 - Fixed: a change to an evening meeting could hide the same meeting the day before.
