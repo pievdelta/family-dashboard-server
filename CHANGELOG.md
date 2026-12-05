@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.19.5
+- Fixed: the web page's radar showed the dot without the map, and full screen wouldn't open (since 5.19.3). The map is back, the dot is where the town is, and full-screen radar fills the window.
+- Addresses: when OpenStreetMap's address search doesn't answer (it can be blocked on a home network), the server asks Photon and then the US Census address search. Photon prefers places near home, which helps names like "Jump Zone". An address that couldn't be looked up because no service answered is tried again in 10 minutes, not 6 hours.
+- Setup page: Stops and leave-by times says which address services this computer can reach.
+
 ## 5.19.4
 - Fixed: when the map couldn't find an event's address, the leave-by time was worked out for the drive to that person's work or school instead, so each person got a different, too-short time. Now the trip shows without a leave-by time until the address is found.
 - Leave-by times start from the stop before when it ends within 2 hours (soccer, then a party), not always from home.

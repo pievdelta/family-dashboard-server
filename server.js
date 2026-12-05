@@ -1252,30 +1252,89 @@ async function geocodeOne(addressStr) {
     }
   }
 
-  try {
-    // home.geocodeHint ("Springfield, IL") helps short addresses like "Main St gym" land in the right town
-    const hint = String(householdConfig.home?.geocodeHint || '').trim();
-    const needsHint = hint && !addressStr.toLowerCase().includes(hint.split(',').pop().trim().toLowerCase());
-    const q = encodeURIComponent(needsHint ? `${addressStr}, ${hint}` : addressStr);
-    const wait = geocodeNextAt - Date.now();
-    geocodeNextAt = Math.max(Date.now(), geocodeNextAt) + 1100;
-    if (wait > 0) await new Promise(r => setTimeout(r, wait));
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`, {
-      headers: { 'User-Agent': `FamilyDashboard/${SERVER_VERSION} (home server)` }
-    });
-    if (res.ok) {
-      const arr = await res.json();
-      if (arr && arr[0] && arr[0].lat && arr[0].lon) {
-        // 5.19.4: the place the map found, so the setup page can show it (a wrong town is easy to spot)
-        const coords = { lat: parseFloat(arr[0].lat), lon: parseFloat(arr[0].lon), name: String(arr[0].display_name || '').split(',').slice(0, 4).join(',').trim() };
-        geocodeCache.set(key, coords);
-        return coords;
-      }
-    }
-  } catch (e) {}
-  geocodeMisses.set(key, Date.now());
+  // 5.19.5: three free map services, so one that's down or blocked on the home network
+  // doesn't leave every event without a place. Only "no such place" from a service that
+  // answered is remembered for 6 hours; a service that couldn't be reached is tried again soon.
+  let reached = false;
+  for (const svc of GEOCODERS) {
+    const r = await svc.find(addressStr);
+    geocodeStatus[svc.id] = { ok: r.reached, at: Date.now(), note: r.note || '' };
+    if (r.reached) reached = true;
+    if (r.coords) { geocodeCache.set(key, r.coords); return r.coords; }
+  }
+  geocodeMisses.set(key, reached ? Date.now() : Date.now() - 6 * 3600000 + 10 * 60000);
   return null;
 }
+
+// what each map service answered last (the setup page shows it)
+const geocodeStatus = {};
+async function geocodeFetch(url) {
+  const wait = geocodeNextAt - Date.now();
+  geocodeNextAt = Math.max(Date.now(), geocodeNextAt) + 1100;
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 12000);
+  try {
+    return await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': `FamilyDashboard/${SERVER_VERSION} (home server)` } });
+  } finally { clearTimeout(timer); }
+}
+const GEOCODERS = [
+  {
+    id: 'osm', name: 'OpenStreetMap',
+    async find(addressStr) {
+      try {
+        // home.geocodeHint ("Springfield, IL") helps short addresses like "Main St gym" land in the right town
+        const hint = String(householdConfig.home?.geocodeHint || '').trim();
+        const needsHint = hint && !addressStr.toLowerCase().includes(hint.split(',').pop().trim().toLowerCase());
+        const q = encodeURIComponent(needsHint ? `${addressStr}, ${hint}` : addressStr);
+        const res = await geocodeFetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`);
+        if (!res.ok) return { reached: false, note: `answered ${res.status}` };
+        const a = await res.json();
+        if (a && a[0] && a[0].lat && a[0].lon) {
+          return { reached: true, coords: { lat: parseFloat(a[0].lat), lon: parseFloat(a[0].lon), name: String(a[0].display_name || '').split(',').slice(0, 4).join(',').trim() } };
+        }
+        return { reached: true };
+      } catch (e) { return { reached: false, note: e.name === 'AbortError' ? 'no answer' : 'not reachable' }; }
+    }
+  },
+  {
+    // Photon (OpenStreetMap data, another server), leaning toward places near home: good for "Jump Zone"
+    id: 'photon', name: 'Photon',
+    async find(addressStr) {
+      try {
+        const res = await geocodeFetch(`https://photon.komoot.io/api/?limit=1&lat=${HOME_LAT}&lon=${HOME_LON}&q=${encodeURIComponent(addressStr)}`);
+        if (!res.ok) return { reached: false, note: `answered ${res.status}` };
+        const j = await res.json();
+        const f = j?.features?.[0];
+        if (f?.geometry?.coordinates?.length === 2) {
+          const p = f.properties || {};
+          const [lon, lat] = f.geometry.coordinates;
+          // a match hundreds of miles from home for a name without a town is more likely wrong
+          const far = Math.abs(lat - HOME_LAT) > 2.5 || Math.abs(lon - HOME_LON) > 3;
+          const named = /,/.test(addressStr) || /\d/.test(addressStr);
+          if (far && !named) return { reached: true };
+          return { reached: true, coords: { lat, lon, name: [p.name, [p.housenumber, p.street].filter(Boolean).join(' '), p.city, p.state].filter(Boolean).join(', ') } };
+        }
+        return { reached: true };
+      } catch (e) { return { reached: false, note: e.name === 'AbortError' ? 'no answer' : 'not reachable' }; }
+    }
+  },
+  {
+    // the US Census address search: street addresses in the US only, but very good at them
+    id: 'census', name: 'US Census',
+    async find(addressStr) {
+      if (!/\d+\s+\S/.test(addressStr)) return { reached: true };
+      try {
+        const res = await geocodeFetch(`https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=${encodeURIComponent(addressStr)}`);
+        if (!res.ok) return { reached: false, note: `answered ${res.status}` };
+        const j = await res.json();
+        const m = j?.result?.addressMatches?.[0];
+        if (m?.coordinates) return { reached: true, coords: { lat: Number(m.coordinates.y), lon: Number(m.coordinates.x), name: m.matchedAddress || '' } };
+        return { reached: true };
+      } catch (e) { return { reached: false, note: e.name === 'AbortError' ? 'no answer' : 'not reachable' }; }
+    }
+  }
+];
 
 async function getDriveRoute(destLat, destLon) {
   return getDriveRouteBetween(HOME_LAT, HOME_LON, destLat, destLon);
@@ -2173,8 +2232,12 @@ const setupSections = setupExtras(app, {
       ? `<p class="muted small">Events today and tomorrow with a location. The ones marked On the map get a drive time and a leave-by time for that person (Travel, and Today with a person picked). The drive starts from home, or from the person's stop before it when that one ends within 2 hours. Leave-by adds 10 minutes.</p>
         <ul class="devices">${rows.map(r => `<li><span><b>${esc(r.day)} ${esc(r.time)} ${esc(r.title)}</b>${r.who ? ` <span class="muted">· ${esc(r.who)}</span>` : ''}<small>${esc(r.location)}</small>${r.found ? `<small>Map found: ${esc(r.found)}</small>` : ''}${r.trip ? `<small>${esc(r.trip)}</small>` : ''}${r.ok ? '' : `<small class="err">${esc(r.why)}</small>`}</span><span class="${r.ok ? 'running' : 'muted'}">${r.ok ? 'On the map' : 'Left out'}</span></li>`).join('')}</ul>`
       : '<p class="muted">No events with a location today or tomorrow.</p>';
+    const svcs = GEOCODERS.filter(g => geocodeStatus[g.id]).map(g => `${g.name}: ${geocodeStatus[g.id].ok ? 'working' : `not working (${geocodeStatus[g.id].note || 'not reachable'})`}`);
+    const blocked = GEOCODERS.filter(g => geocodeStatus[g.id] && !geocodeStatus[g.id].ok);
+    const svcNote = svcs.length ? `<p class="small ${blocked.length === svcs.length ? 'err' : 'muted'}">Address lookup from this computer: ${esc(svcs.join(' · '))}${blocked.length === svcs.length ? '. None of them answered: the home network may be blocking them, or this computer is offline.' : ''}</p>` : '';
+    const fullBody = body + svcNote;
     const left = rows.filter(r => !r.ok).length;
-    return card('stops', null, 'Stops and leave-by times', body, { note: rows.length ? `${rows.length - left} on the map${left ? `, ${left} left out` : ''}` : 'None today' });
+    return card('stops', null, 'Stops and leave-by times', fullBody, { note: rows.length ? `${rows.length - left} on the map${left ? `, ${left} left out` : ''}` : 'None today' });
   },
   updater, dataDir: process.cwd(), requestRestart, aiState: () => aiStatus, homeAssistant, displays, music, flights,
   parents: () => liveData.users.filter(u => String(u.role || '').toUpperCase() === 'PARENT' && u.name).map(u => ({ id: u.id, name: u.name }))

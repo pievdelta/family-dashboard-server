@@ -346,18 +346,24 @@
   }
   // the 3x3 radar, with the dot where the place really is (server 5.19.3; older ones: the middle)
   function radarMap(w) {
-    const base = arr(w.radarBaseTiles), over = arr(w.radarOverlayTiles);
+    const list = (v) => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : [];
+    const base = list(w.radarBaseTiles), over = list(w.radarOverlayTiles);
     const cell = (t, i) => `<img alt="" src="${esc(t)}" style="left:${(i % 3) * 33.333}%;top:${Math.floor(i / 3) * 33.333}%;width:33.4%;height:33.4%">`;
     const h = w.radarHome || { x: 0.5, y: 0.5 };
     return `<div class="map">${base.map(cell).join('')}${over.length === 9 ? over.map(cell).join('') : ''}
       <div class="pin" style="left:${(h.x * 100).toFixed(2)}%;top:${(h.y * 100).toFixed(2)}%"><i style="background:var(--accent)"></i></div></div>`;
   }
+  function radarPlace() {
+    const d = state.data || {}; const locs = arr(d.weatherLocations);
+    const sel = String(d.selectedWxLoc || state.wx || locs[0]?.id || '').toLowerCase();
+    return (locs.find(l => String(l.id).toLowerCase() === sel)?.name || '').split(',')[0];
+  }
   function openRadar() {
     const w = state.data?.weather || {};
-    if (arr(w.radarBaseTiles).length !== 9) return;
+    if (!Array.isArray(w.radarBaseTiles) || w.radarBaseTiles.length !== 9) return;
     const ov = $('#overlay');
     ov.className = 'overlay map-full'; ov.hidden = false;
-    ov.innerHTML = `<div class="fullmap radar-full">${radarMap(w)}<div class="head"><span class="eyebrow">Radar</span><b>${esc(w.locationName || w.name || 'Weather radar')}</b><div class="small" style="opacity:.8">Green and yellow show rain</div></div><button class="close" data-close aria-label="Close">×</button></div>`;
+    ov.innerHTML = `<div class="fullmap radar-full">${radarMap(w)}<div class="head"><span class="eyebrow">Radar</span><b>${esc(radarPlace() || 'Weather radar')}</b><div class="small" style="opacity:.8">Green and yellow show rain</div></div><button class="close" data-close aria-label="Close">×</button></div>`;
   }
 
   function renderWeather() {
