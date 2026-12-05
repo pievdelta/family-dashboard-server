@@ -649,6 +649,41 @@ await test('trips: from the stop before, a place name before the street, no made
   }
 });
 
+await test("app schedule: no two events share a day, start time and title (apps before 2.12 crash)", async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-agenda-'));
+  fs.copyFileSync(path.join(root, 'household.example.json'), path.join(data, 'household.json'));
+  fs.writeFileSync(path.join(data, 'db.json'), JSON.stringify({
+    'households/test-family': { name: 'Test', requireApproval: true },
+    'households/test-family/users/kid1': { name: 'Maya', role: 'CHILD' },
+    'households/test-family/users/kid2': { name: 'Leo', role: 'CHILD' },
+    'households/test-family/chores/b1': { title: 'Brush teeth', repeat: 'DAILY', assignedTo: 'kid1', timeOfDay: '07:00', amount: 0, status: 'AVAILABLE' },
+    'households/test-family/chores/b2': { title: 'Brush teeth', repeat: 'DAILY', assignedTo: 'kid2', timeOfDay: '07:00', amount: 0, status: 'AVAILABLE' }
+  }));
+  const port = 39000 + Math.floor(Math.random() * 1000);
+  const child = spawn(process.execPath, [path.join(root, 'server.js')], {
+    cwd: data,
+    env: { ...process.env, PORT: String(port), HOUSEHOLD_ID: 'test-family', FD_AGENDA_DELAY_MS: '4000', FAKE_FIREBASE: path.join(root, 'test', 'fake-firebase.mjs'), FAKE_FIREBASE_DB: path.join(data, 'db.json'), FD_UPDATE_REPO: 'off' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  try {
+    let agenda = null;
+    for (let i = 0; i < 40 && !agenda; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      try { agenda = JSON.parse(fs.readFileSync(path.join(data, 'db.json'), 'utf8'))['households/test-family/config/agenda'] || null; } catch (e) { /* being written */ }
+    }
+    assert.ok(agenda, 'the server shared the schedule');
+    const brush = agenda.days.flatMap(d => d.events.filter(e => e.title.startsWith('Brush teeth')).map(e => ({ ...e, iso: d.iso })));
+    assert.ok(brush.length >= 2, 'both kids\' steps are there');
+    for (const d of agenda.days) {
+      const keys = d.events.map(e => `${d.iso}|${e.startMs}|${e.title}`);
+      assert.equal(new Set(keys).size, keys.length, `no repeated key on ${d.iso}: ${keys.join(', ')}`);
+    }
+  } finally {
+    child.kill();
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+});
+
 if (failed) {
   console.log(`\n${failed} failed`);
   process.exit(1);

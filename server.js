@@ -2505,10 +2505,23 @@ function buildAgenda() {
     kind: e.kind || null
   });
   const days = [];
+  // 5.19.6: apps before 2.12 crash at launch when two events on one day share a start time
+  // and title (they use those as the list's key), e.g. two kids' "Brush teeth" at 7:00 AM
+  // since chores stopped merging in 5.18.3. Keep every day's start time + title unique.
+  const used = new Set();
   const add = (iso, label, ev) => {
     let d = days.find(x => x.iso === iso);
     if (!d) { d = { iso, label, events: [] }; days.push(d); }
-    if (d.events.length < 20) d.events.push(slim(ev));
+    if (d.events.length >= 20) return;
+    const e = slim(ev);
+    const same = `${iso}|${e.startMs}|${e.title}|${e.who}`;
+    if (used.has(same)) return; // the very same event twice
+    used.add(same);
+    const key = (t) => `${iso}|${e.startMs}|${t}`;
+    if (used.has(key(e.title)) && e.who) e.title = `${e.title} · ${e.who}`;
+    for (let n = 2; used.has(key(e.title)); n++) e.title = `${slim(ev).title}${e.who ? ` · ${e.who}` : ''} (${n})`;
+    used.add(key(e.title));
+    d.events.push(e);
   };
   // the app's Today list gets all of today, not just the 12 a TV has room for
   for (const e of cal.todayAll || cal.todayEvents) add(e.isoDate, 'Today', e);
@@ -2544,7 +2557,7 @@ function startAgendaSync(root) {
       console.error(`[Agenda] Couldn't share the schedule with the app: ${e.message}`);
     }
   };
-  setTimeout(sync, 30000);
+  setTimeout(sync, Number(process.env.FD_AGENDA_DELAY_MS) || 30000);
   setInterval(sync, 2 * 60 * 1000).unref?.();
 }
 

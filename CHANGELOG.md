@@ -1,5 +1,8 @@
 # Changelog
 
+## 5.19.6
+- Fixed: the phone app (versions before 2.12) crashed at launch when two events on the same day had the same start time and title, such as two kids' "Brush teeth" at 7:00 AM (since 5.18.3). The schedule the server shares with the app now adds whose it is ("Brush teeth · Maya") when two would match.
+
 ## 5.19.5
 - Fixed: the web page's radar showed the dot without the map, and full screen wouldn't open (since 5.19.3). The map is back, the dot is where the town is, and full-screen radar fills the window.
 - Addresses: when OpenStreetMap's address search doesn't answer (it can be blocked on a home network), the server asks Photon and then the US Census address search. Photon prefers places near home, which helps names like "Jump Zone". An address that couldn't be looked up because no service answered is tried again in 10 minutes, not 6 hours.
