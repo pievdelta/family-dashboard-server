@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Family Dashboard for Samsung TVs (Tizen 4.0 and newer: 2018 TVs onward).
+     The package id (FamDashTV1) can never change once the app is in Samsung's
+     store, so leave it as it is. Raise version for each upload. -->
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://dashboard.loux.io/samsung-tv" version="1.0.0" viewmodes="maximized">
+    <tizen:application id="FamDashTV1.FamilyDashboard" package="FamDashTV1" required_version="4.0"/>
+    <tizen:profile name="tv-samsung"/>
+    <name>Family Dashboard</name>
+    <description>Your family's calendar, chores, weather and more on the TV, from Family Dashboard Server at home.</description>
+    <author href="https://dashboard.loux.io">Clear Sight Soultions LLC</author>
+    <icon src="icon.png"/>
+    <content src="index.html"/>
+    <feature name="http://tizen.org/feature/screen.size.all"/>
+    <!-- it talks to the family's own server, at whatever address it has at home -->
+    <access origin="*" subdomains="true"/>
+    <tizen:allow-navigation>*</tizen:allow-navigation>
+    <tizen:content-security-policy>default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-src *; connect-src *; img-src * data: blob:; media-src *</tizen:content-security-policy>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>

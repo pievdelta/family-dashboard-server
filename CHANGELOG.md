@@ -3,6 +3,8 @@
 ## 5.21.0
 - New: Windows. Family Dashboard Server comes as a Microsoft Store package: it starts with Windows, opens the setup page from the Start menu, lets phones and TVs through the firewall, and the Store keeps it updated.
 - New: Linux, including Raspberry Pi. One command installs it, starts it with the computer, and it updates from the setup page like the Mac version.
+- New: the Samsung TV app (in `samsung-tv/`). It finds the server on the Wi-Fi by itself and shows the TV page; with no server it offers a demo. Back on the TV page's home screen now lets the app ask whether to leave.
+- The TV page and its demo now run on older smart TV browsers (2018 TVs and newer), and the demo shows the moon.
 
 ## 5.20.0
 - New: the moon on the Weather page (web page and /tv). It shows tonight's phase, how much is lit, and the dates of the next full and new moon. The Roku app shows it from version 4.6.4.

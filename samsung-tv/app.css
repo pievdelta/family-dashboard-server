@@ -1,0 +1,43 @@
+/* Samsung TV app: the setup screens around the dashboard. Same colors as the TV page. */
+:root {
+  --bg: #0B1611; --card: #14241C; --raised: #1D3228; --line: #2A4337;
+  --text: #F4EFE6; --text2: #A9BBB1; --text3: #7A8F84; --accent: #E8623C; --warn: #FBBF24;
+}
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
+body { font-family: "SamsungOne", "Roboto", Arial, sans-serif; color: var(--text); }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; background: var(--bg); overflow: hidden; }
+
+#setup { position: absolute; left: 180px; top: 150px; width: 1560px; }
+.brand { display: flex; align-items: center; font-size: 40px; font-weight: 700; color: var(--text2); }
+.brand img { width: 88px; height: 88px; border-radius: 20px; margin-right: 24px; }
+h1 { font-size: 64px; line-height: 78px; margin: 64px 0 16px; font-weight: 700; }
+#lead { font-size: 34px; line-height: 46px; color: var(--text2); margin: 0 0 40px; max-width: 1400px; }
+#help { position: absolute; top: 760px; font-size: 28px; color: var(--text3); margin: 0; }
+.tip { font-size: 26px; color: var(--text3); margin: 28px 0 0; }
+
+#bar { width: 760px; height: 12px; border-radius: 6px; background: var(--raised); overflow: hidden; }
+#bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+
+#choices { font-size: 0; }
+#choices .btn { display: inline-block; margin: 0 28px 28px 0; }
+.btn { min-width: 300px; padding: 0 44px; height: 96px; line-height: 96px; border-radius: 48px; background: var(--card);
+  border: 4px solid var(--line); font-size: 34px; font-weight: 700; text-align: center; color: var(--text); box-sizing: border-box; }
+.btn small { font-weight: 400; color: var(--text2); font-size: 26px; margin-left: 12px; }
+.btn.on { background: var(--text); color: var(--bg); border-color: var(--text); transform: scale(1.04); }
+.btn.on small { color: var(--bg); }
+
+#addr { width: 900px; height: 110px; line-height: 110px; border-radius: 20px; background: var(--card); border: 4px solid var(--line);
+  font-size: 56px; font-weight: 700; padding: 0 36px; box-sizing: border-box; letter-spacing: 1px; }
+#addr::after { content: ""; display: inline-block; width: 4px; height: 60px; margin-left: 6px; vertical-align: middle; background: var(--accent); }
+#pad { width: 910px; margin-top: 30px; font-size: 0; }
+#pad .btn { display: inline-block; vertical-align: top; min-width: 0; width: 112px; padding: 0; height: 96px; line-height: 96px; border-radius: 22px; margin: 0 18px 18px 0; }
+#pad .btn.wide { width: 242px; }
+#pad .btn.go { width: 372px; background: var(--accent); border-color: var(--accent); }
+#pad .btn.go.on { background: var(--text); border-color: var(--text); }
+
+#dash { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; background: var(--bg); }
+
+#ask { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(5, 10, 8, .78); }
+#ask .box { position: absolute; left: 560px; top: 330px; width: 800px; padding: 56px; box-sizing: border-box; border-radius: 32px; background: var(--card); border: 3px solid var(--line); }
+#ask h2 { margin: 0 0 40px; font-size: 48px; }
+#askChoices .btn { display: block; width: 100%; margin-bottom: 22px; }

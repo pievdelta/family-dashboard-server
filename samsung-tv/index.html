@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>Family Dashboard</title>
+<link rel="stylesheet" href="app.css">
+<!-- Samsung's TV functions (network address, screen saver). Only there on a Samsung TV. -->
+<script src="$WEBAPIS/webapis/webapis.js"></script>
+</head>
+<body>
+<!-- The Samsung TV app. It finds the family's Family Dashboard Server on the Wi-Fi
+     and shows its TV page (/tv) full screen, the same page smart TVs open in a
+     browser. With no server it offers the demo, a copy of the TV page with a
+     made-up family that runs inside the app. -->
+<div id="stage">
+  <section id="setup">
+    <div class="brand"><img src="icon.png" alt=""><span>Family Dashboard</span></div>
+    <h1 id="title">Looking for your Family Dashboard server…</h1>
+    <p id="lead">Checking this Wi-Fi network.</p>
+    <div id="bar"><i></i></div>
+    <div id="choices"></div>
+    <div id="entry" hidden>
+      <div id="addr"></div>
+      <div id="pad"></div>
+      <p class="tip">Use the number buttons on the remote, or pick them here. The address is on the server's setup page.</p>
+    </div>
+    <p id="help">No server yet? Install Family Dashboard Server on a computer at home. It's free: dashboard.loux.io</p>
+  </section>
+  <iframe id="dash" hidden allow="autoplay; fullscreen"></iframe>
+  <div id="ask" hidden>
+    <div class="box">
+      <h2>Leave Family Dashboard?</h2>
+      <div id="askChoices"></div>
+    </div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -16,4 +16,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: for f in *.js; do node --check "$f"; done
+      - name: Samsung TV app puts together, and its scripts run on 2018 TVs (ES2017)
+        run: |
+          bash samsung-tv/prepare.sh
+          npx -y acorn@8 --ecma2017 --silent samsung-tv/app.js
+          npx -y acorn@8 --ecma2017 --silent web/tv.js
+          npx -y acorn@8 --ecma2017 --silent web/demo.js
       - run: npm test

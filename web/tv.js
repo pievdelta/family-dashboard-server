@@ -23,6 +23,8 @@
   if (touch) document.body.classList.add('touch');
   var $ = function (s) { return document.querySelector(s); };
   var stage = $('#stage'), screenEl = $('#screen'), layer = $('#layer');
+  // where the page's pictures are: the server's /web/, or the Samsung TV app's own copy
+  var BASE = typeof window.FD_BASE === 'string' ? window.FD_BASE : '/';
   var qs = new URLSearchParams(location.search);
 
   // ---- fit 1920 x 1080 onto any screen ------------------------------------------------------
@@ -68,7 +70,7 @@
   function wxImg(code) {
     var c = String(code || '').toLowerCase();
     var k = /storm|thunder/.test(c) ? 'storm' : /rain|drizzle|shower/.test(c) ? 'rain' : /cloud|overcast|fog|mist/.test(c) ? 'cloud' : 'sun';
-    return '/web/wx/' + k + '.png';
+    return BASE + 'web/wx/' + k + '.png';
   }
   function reward(r) { return String(r || '').replace(/^\+/, '').replace(/\s*POINTS?$/i, ' pts').replace(/m\s*Time$/i, ' min'); }
   var toastTimer = null;
@@ -1306,7 +1308,9 @@
       // 461: LG webOS Back, 10009: Samsung Tizen Return
       handled = back();
       if (!handled && (c === 461 || c === 10009)) {
-        try { if (window.tizen) window.tizen.application.getCurrentApplication().exit(); else if (window.webOS && window.webOS.platformBack) window.webOS.platformBack(); } catch (err) { /* the TV handles it */ }
+        // inside the Samsung TV app the page is in a frame: the app asks whether to leave
+        if (window.parent !== window) { try { window.parent.postMessage({ fd: 'back' }, '*'); } catch (err) { /* not ours */ } }
+        else try { if (window.tizen) window.tizen.application.getCurrentApplication().exit(); else if (window.webOS && window.webOS.platformBack) window.webOS.platformBack(); } catch (err) { /* the TV handles it */ }
       }
     } else handled = false;
     if (handled) e.preventDefault();

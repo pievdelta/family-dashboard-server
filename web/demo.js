@@ -10,12 +10,12 @@
   const NAMES = ['MAYA', 'LEO', 'DANA', 'SAM'];
   const COL = ['0xA855F7FF', '0xF97316FF', '0xEC4899FF', '0x38BDF8FF'];
   const FAMCOL = '0xEAB308FF';
-  const TILE = '/web/demo';
+  const TILE = (typeof window.FD_BASE === 'string' ? window.FD_BASE : '/') + 'web/demo';
   const state = { overviewMember: 'all', selectedWxLoc: 'riverside', transport: 'maya', modes: {}, cals: {}, zoom: 15 };
   const done = new Set();
   const listDone = new Set(); // to-dos and groceries checked off from a TV
 
-  const pad = (n) => String(n).padStart(2, '0');
+  const pad = (n) => ('0' + n).slice(-2);
   const tl = (h, m) => `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
   const DAY3 = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
   const Day3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -26,6 +26,12 @@
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const sameDay = (a, b) => iso(a) === iso(b);
 
+  // the moon: a waxing gibbous, full in three days and new in seventeen
+  function demoMoon(now) {
+    const at = (d) => { const x = addDays(now, d); x.setHours(9, 0, 0, 0); return { ms: x.getTime(), label: `${Day3[x.getDay()]}, ${Mon3[x.getMonth()]} ${x.getDate()}` }; };
+    return { phase: 3, name: 'Waxing gibbous', illumination: 78, waxing: true, nextFull: at(3), nextNew: at(17) };
+  }
+
   function badge(who) {
     if (who.length === 1) return [IDS[who[0]], NAMES[who[0]], COL[who[0]], [IDS[who[0]]]];
     if (who.length === 2) return [IDS[0], `${NAMES[0]} & ${NAMES[1]}`, FAMCOL, [IDS[0], IDS[1]]];
@@ -34,7 +40,7 @@
 
   function build(now) {
     const cals = IDS.map((id, i) => ({ id, name: NAMES[i], colorHex: COL[i], enabled: state.cals[id] !== false }));
-    const enabled = Object.fromEntries(cals.map(c => [c.id, c.enabled]));
+    const enabled = {}; cals.forEach(c => { enabled[c.id] = c.enabled; });
     function ev(day, h, m, dur, title, loc, who, desc = '', allDay = false) {
       const d = addDays(now, day); d.setHours(h, m, 0, 0);
       const [cid, bname, color, keys] = badge(who);
@@ -74,7 +80,7 @@
     const evs = plan.filter(Boolean).sort((a, b) => a.startMs - b.startMs);
     const nowMs = now.getTime();
     const order = (a, b) => (a.isAllDay - b.isAllDay) || (a.startMs - b.startMs);
-    const pub = (e) => { const o = { ...e }; delete o._d; delete o._day; return o; };
+    const pub = (e) => { const o = Object.assign({}, e); delete o._d; delete o._day; return o; };
     const todayEvents = evs.filter(e => e._day === 0 && (e.isAllDay || e.endMs > nowMs)).sort(order).slice(0, 5).map(pub);
     const upcoming = evs.filter(e => e._day > 0).slice(0, 14).map(pub);
     const weekDays = [];
@@ -110,7 +116,8 @@
         pop: [mp, 60, 10, 5, 30, 85, 0][i], icon: ['cloud', 'rain', 'sun', 'sun', 'cloud', 'storm', 'sun'][i]
       }));
       return { temp, high, low, todayMaxPop: mp, condition, iconCode: icon, hourly, daily,
-        radarBaseTiles: [...Array(9).keys()].map(i => `${TILE}/base-${i}.png`), radarOverlayTiles: [...Array(9).keys()].map(i => `${TILE}/radar-${i}.png`) };
+        radarBaseTiles: [...Array(9).keys()].map(i => `${TILE}/base-${i}.png`), radarOverlayTiles: [...Array(9).keys()].map(i => `${TILE}/radar-${i}.png`),
+        moon: demoMoon(now) };
     }
 
     // chores and bounties
@@ -134,15 +141,15 @@
     const clock = tl(now.getHours(), now.getMinutes());
     const members = IDS.map((id, i) => {
       const [primaryName, primaryAddress, label, hasBus, scheduleNote] = dests[i];
-      return { id, name: NAMES[i], colorHex: COL[i], hasBus, activeMode: hasBus ? (state.modes[id] || 'BUS') : 'CAR', scheduleNote, primaryName, primaryAddress,
+      return Object.assign({ id, name: NAMES[i], colorHex: COL[i], hasBus, activeMode: hasBus ? (state.modes[id] || 'BUS') : 'CAR', scheduleNote, primaryName, primaryAddress,
         primaryDriveMins: parseInt(label, 10), primaryDriveLabel: label, primaryLat: 39.75, primaryLon: -89.61,
-        busStatus: hasBus ? 'Afternoon bus' : 'Car Commute', busEta: hasBus ? '6 mins' : label, nextEventTrip: i === 1 ? trip : null, ...grid };
+        busStatus: hasBus ? 'Afternoon bus' : 'Car Commute', busEta: hasBus ? '6 mins' : label, nextEventTrip: i === 1 ? trip : null }, grid);
     });
-    const bus = { lat: 39.76, lng: -89.61, isActive: true, status: 'Afternoon bus', eta: '6 mins', lastUpdated: clock, distanceFt: 1450, distanceLabel: '1,500 ft away', ...grid };
+    const bus = Object.assign({ lat: 39.76, lng: -89.61, isActive: true, status: 'Afternoon bus', eta: '6 mins', lastUpdated: clock, distanceFt: 1450, distanceLabel: '1,500 ft away' }, grid);
 
     // tonight's chore on the calendar, like the real server adds them
     if (todayEvents.length) {
-      todayEvents.push({ ...todayEvents[todayEvents.length - 1], title: 'Feed the fish', location: '', kind: 'chore', sourceType: 'tasks', taskId: 'c2', calendarName: 'Leo' });
+      todayEvents.push(Object.assign({}, todayEvents[todayEvents.length - 1], { title: 'Feed the fish', location: '', kind: 'chore', sourceType: 'tasks', taskId: 'c2', calendarName: 'Leo' }));
     }
 
     return {
@@ -206,8 +213,8 @@
     const a = P[f.from.code], b = P[f.to.code];
     const at = (u, v) => ({ x: Math.round(u * width), y: Math.round(v * height) });
     const path = Array.from({ length: 21 }, (_, i) => at(a[0] + (b[0] - a[0]) * i / 20 - Math.sin(Math.PI * i / 20) * 0.04, a[1] + (b[1] - a[1]) * i / 20));
-    const pins = [{ kind: 'airport', label: f.from.code, ...at(a[0], a[1]) }, { kind: 'airport', label: f.to.code, ...at(b[0], b[1]) }];
-    if (f.position) pins.push({ kind: 'plane', label: f.code, color: f.colorHex, rot: 210, ...path[Math.round(f.progress / 5)] });
+    const pins = [Object.assign({ kind: 'airport', label: f.from.code }, at(a[0], a[1])), Object.assign({ kind: 'airport', label: f.to.code }, at(b[0], b[1]))];
+    if (f.position) pins.push(Object.assign({ kind: 'plane', label: f.code, color: f.colorHex, rot: 210 }, path[Math.round(f.progress / 5)]));
     return { zoom: 5, tileSize: 256, width, height, originX: 0, originY: 0, cols: 0, rows: 0, tiles: [], pins, path,
       title: `${f.code}  ·  ${f.who}`, status: f.status, detail: `${f.from.code} → ${f.to.code}  ·  ${f.arrives.label} ${f.arrives.time}`, live: f.phase === 'air' };
   }
@@ -229,7 +236,8 @@
   const realFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-    if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return realFetch(input, init);
+    // (compares hosts, not origins: inside a TV app the page is a file, whose origin is "null")
+    if (url.host !== location.host || url.pathname.indexOf('/api/') !== 0) return realFetch(input, init);
     const q = url.searchParams;
     if (url.pathname === '/api/dashboard') {
       // the same knobs the real server takes
@@ -255,7 +263,7 @@
     const m = url.pathname.match(/^\/api\/chores\/([^/]+)\/done$/);
     if (m) {
       let who = '';
-      try { who = JSON.parse(init?.body || '{}').memberId || ''; } catch (e) { /* none */ }
+      try { who = JSON.parse((init && init.body) || '{}').memberId || ''; } catch (e) { /* none */ }
       if (!who) return json({ error: 'Pick who did the chore.' }, 400);
       done.add(decodeURIComponent(m[1]));
       return json({ ok: true, state: 'waiting', name: who.charAt(0).toUpperCase() + who.slice(1) });
