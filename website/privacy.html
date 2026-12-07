@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="Family Dashboard privacy policy." name="description"/>
+<title>Privacy policy | Family Dashboard</title>
+<style>
+* { box-sizing: border-box; }
+:root {
+  color-scheme: light dark;
+  --bg: #f6f1e7;
+  --bg-elevated: rgba(255,255,255,0.82);
+  --surface: #fffdf9;
+  --surface-2: #f4efe5;
+  --ink: #183329;
+  --ink-soft: #486559;
+  --line: rgba(24, 51, 41, 0.10);
+  --line-strong: rgba(24, 51, 41, 0.18);
+  --accent: #194c39;
+  --accent-2: #ef6d3d;
+  --accent-3: #95d8ae;
+  --button-ink: #ffffff;
+  --shadow: 0 20px 50px rgba(17, 33, 27, 0.08);
+  --shadow-strong: 0 24px 70px rgba(17, 33, 27, 0.16);
+  --radius-xl: 28px;
+  --radius-lg: 22px;
+  --radius-md: 16px;
+  --max: 1180px;
+  --hero-gradient: radial-gradient(circle at top left, rgba(149, 216, 174, 0.30), transparent 35%), radial-gradient(circle at 90% 18%, rgba(239, 109, 61, 0.16), transparent 24%), linear-gradient(180deg, rgba(255,255,255,0.30), rgba(255,255,255,0.0));
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1b17;
+    --bg-elevated: rgba(17, 31, 25, 0.82);
+    --surface: #13241d;
+    --surface-2: #183027;
+    --ink: #eff8f1;
+    --ink-soft: #b5ccc0;
+    --line: rgba(239, 248, 241, 0.08);
+    --line-strong: rgba(239, 248, 241, 0.16);
+    --accent: #96ddb0;
+    --accent-2: #ff8558;
+    --accent-3: #23523f;
+    --button-ink: #082117;
+    --shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+    --shadow-strong: 0 32px 80px rgba(0, 0, 0, 0.32);
+    --hero-gradient: radial-gradient(circle at top left, rgba(150, 221, 176, 0.16), transparent 35%), radial-gradient(circle at 90% 18%, rgba(255, 133, 88, 0.14), transparent 26%), linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.0));
+  }
+}
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-rendering: optimizeLegibility;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--accent-2);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+img { max-width: 100%; display: block; }
+.skip-link { position: absolute; left: 16px; top: -64px; background: var(--surface); color: var(--ink); padding: 12px 14px; border-radius: 12px; z-index: 1000; box-shadow: var(--shadow); }
+.skip-link:focus { top: 16px; }
+.site-header { position: sticky; top: 0; z-index: 30; backdrop-filter: blur(14px); background: color-mix(in srgb, var(--bg) 78%, transparent); border-bottom: 1px solid transparent; }
+.header-inner, .container { width: min(calc(100% - 32px), var(--max)); margin: 0 auto; }
+.header-inner { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; }
+.brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); font-weight: 800; letter-spacing: -0.02em; }
+.brand-mark { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; box-shadow: 0 8px 24px rgba(0,0,0,0.12); }
+.brand-text { display: flex; flex-direction: column; line-height: 1.05; }
+.brand-text small { font-weight: 600; color: var(--ink-soft); letter-spacing: 0; font-size: .76rem; }
+.main-nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.main-nav a { color: var(--ink); text-decoration: none; padding: 10px 12px; border-radius: 999px; font-weight: 650; }
+.main-nav a[aria-current='page'], .main-nav a:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.page-shell { padding-bottom: 72px; }
+.hero-wrap { position: relative; overflow: clip; }
+.hero-wrap::before { content: ''; position: absolute; inset: 0; background: var(--hero-gradient); pointer-events: none; }
+.hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .55; pointer-events: none; }
+.hero { position: relative; display: grid; grid-template-columns: 1.05fr .95fr; gap: 42px; align-items: center; padding: 48px 0 28px; }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 78%, transparent); border: 1px solid var(--line); color: var(--ink-soft); font-size: .82rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; box-shadow: var(--shadow); }
+.hero h1, .page-hero h1 { font-size: clamp(2.9rem, 6.2vw, 5.3rem); line-height: .98; letter-spacing: -0.055em; margin: 18px 0 18px; max-width: 11ch; }
+.hero .lede, .page-hero .lede { font-size: clamp(1.08rem, 2.1vw, 1.32rem); color: var(--ink-soft); max-width: 58ch; }
+.hero-copy p { margin: 0 0 16px; }
+.hero-note { display: flex; align-items: flex-start; gap: 12px; margin-top: 22px; padding: 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 82%, transparent); border: 1px solid var(--line); box-shadow: var(--shadow); color: var(--ink-soft); }
+.hero-note strong { color: var(--ink); }
+.cta-row { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 26px; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 18px; border-radius: 999px; border: 1px solid transparent; font-weight: 760; text-decoration: none; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+.button:hover { transform: translateY(-1px); }
+.button-primary { background: var(--accent); color: var(--button-ink); box-shadow: 0 16px 36px rgba(25, 76, 57, 0.22); }
+.button-secondary { background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--ink); border-color: var(--line-strong); box-shadow: var(--shadow); }
+.stats { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+.stat-chip { padding: 10px 14px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 86%, transparent); border: 1px solid var(--line); box-shadow: var(--shadow); color: var(--ink); font-weight: 650; }
+.hero-visual { position: relative; }
+.device-card { position: relative; border-radius: 28px; background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 90%, transparent), color-mix(in srgb, var(--surface) 74%, transparent)); border: 1px solid var(--line); box-shadow: var(--shadow-strong); padding: 18px; overflow: hidden; }
+.device-card::after { content: ''; position: absolute; inset: auto -20% -30% auto; width: 220px; height: 220px; border-radius: 999px; background: radial-gradient(circle, rgba(239,109,61,.18), transparent 65%); pointer-events: none; }
+.device-frame { position: relative; border-radius: 24px; overflow: hidden; background: #0d1412; border: 1px solid rgba(255,255,255,0.08); aspect-ratio: 16 / 10; }
+.device-frame img { width: 100%; height: 100%; object-fit: cover; }
+.float-card { position: absolute; background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); max-width: 190px; }
+.float-card strong { display: block; font-size: .97rem; margin-bottom: 4px; }
+.float-card p { margin: 0; color: var(--ink-soft); font-size: .9rem; line-height: 1.4; }
+.float-top { top: -14px; right: -12px; }
+.float-bottom { bottom: -12px; left: -18px; }
+section { padding: 28px 0; }
+.section-head { max-width: 760px; margin-bottom: 22px; }
+.section-head h2 { font-size: clamp(2rem, 3.3vw, 3rem); line-height: 1.05; letter-spacing: -0.04em; margin: 0 0 12px; }
+.section-head p { margin: 0; color: var(--ink-soft); font-size: 1.05rem; }
+.card-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; }
+.card { grid-column: span 4; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 24px; box-shadow: var(--shadow); }
+.card.wide { grid-column: span 6; }
+.card.full { grid-column: 1 / -1; }
+.kicker-icon { width: 46px; height: 46px; border-radius: 14px; display: inline-grid; place-items: center; background: linear-gradient(180deg, color-mix(in srgb, var(--accent-3) 74%, var(--surface)), color-mix(in srgb, var(--surface) 70%, transparent)); color: var(--accent); font-weight: 900; font-size: 1.15rem; margin-bottom: 16px; }
+.card h3 { margin: 0 0 10px; font-size: 1.28rem; line-height: 1.15; letter-spacing: -0.03em; }
+.card p, .card li { color: var(--ink-soft); margin-top: 0; }
+.panel { background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 94%, transparent), color-mix(in srgb, var(--surface) 86%, transparent)); border: 1px solid var(--line); border-radius: var(--radius-xl); padding: clamp(22px, 3vw, 34px); box-shadow: var(--shadow); }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
+.screen-placeholder { aspect-ratio: 16 / 10; border-radius: 24px; border: 1.5px dashed var(--line-strong); background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 78%, transparent), color-mix(in srgb, var(--surface) 70%, transparent)); display: grid; place-items: center; padding: 18px; text-align: center; color: var(--ink-soft); }
+.screen-placeholder strong { color: var(--ink); display: block; margin-bottom: 6px; }
+.list-clean { list-style: none; padding: 0; margin: 0; }
+.list-clean li { padding-left: 28px; position: relative; margin: 0 0 12px; }
+.list-clean li::before { content: '•'; position: absolute; left: 8px; color: var(--accent-2); font-size: 1.15rem; line-height: 1; }
+.compare-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: .98rem; }
+.compare-table th, .compare-table td { text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.compare-table th { font-size: .88rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); }
+.faq details { background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; box-shadow: var(--shadow); }
+.faq details + details { margin-top: 12px; }
+.faq summary { cursor: pointer; font-weight: 760; }
+.faq p { color: var(--ink-soft); margin: 10px 0 0; }
+.callout { border-left: 4px solid var(--accent-2); padding: 12px 16px; background: color-mix(in srgb, var(--surface) 84%, transparent); border-radius: 0 16px 16px 0; color: var(--ink-soft); }
+.page-hero { padding: 36px 0 18px; }
+.page-hero.compact h1 { max-width: 14ch; font-size: clamp(2.4rem, 5vw, 4rem); }
+.badge-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 0; }
+.badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 86%, transparent); border: 1px solid var(--line); color: var(--ink-soft); font-weight: 650; font-size: .92rem; }
+.store-card .status { display: inline-block; margin-bottom: 10px; font-size: .88rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
+.placeholder-link { display: inline-flex; align-items: center; margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--surface-2) 78%, transparent); border: 1px dashed var(--line-strong); color: var(--ink-soft); text-decoration: none; font-weight: 650; }
+.step-num { width: 42px; height: 42px; border-radius: 14px; display: inline-grid; place-items: center; background: var(--accent); color: var(--button-ink); font-weight: 800; margin-bottom: 16px; }
+.support-list li { margin-bottom: 12px; }
+.footer { border-top: 1px solid var(--line); margin-top: 40px; }
+.footer-inner { width: min(calc(100% - 32px), var(--max)); margin: 0 auto; padding: 26px 0 44px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px; color: var(--ink-soft); }
+.footer a { color: var(--ink); }
+.footer-links { display: flex; gap: 14px; flex-wrap: wrap; }
+.small { font-size: .95rem; color: var(--ink-soft); }
+.muted { color: var(--ink-soft); }
+@media (max-width: 960px) {
+  .hero, .split { grid-template-columns: 1fr; }
+  .hero { padding-top: 28px; }
+  .hero h1 { max-width: 13ch; }
+  .hero-visual { margin-top: 8px; }
+  .card, .card.wide { grid-column: span 6; }
+  .float-top { top: -8px; right: 8px; }
+  .float-bottom { bottom: -10px; left: 8px; }
+}
+@media (max-width: 720px) {
+  .header-inner { padding: 12px 0; align-items: flex-start; }
+  .main-nav { width: 100%; }
+  .main-nav a { padding: 9px 10px; }
+  .hero h1, .page-hero h1 { max-width: none; }
+  .card, .card.wide { grid-column: 1 / -1; }
+  .panel { border-radius: 22px; }
+  .device-card { padding: 12px; }
+  .float-card { position: static; margin-top: 12px; max-width: none; }
+  .hero-note { margin-right: 0; }
+}
+
+.brand-text small{display:none}.site-header{background:var(--bg);border-bottom:1px solid var(--line)}.brand-mark{box-shadow:none}.hero{grid-template-columns:.88fr 1.12fr;min-height:540px;gap:48px;padding:64px 0}.hero h1{font-size:clamp(3rem,6vw,5.7rem);max-width:12ch}.hero h1 em{font-style:normal;color:var(--accent)}.hero .eyebrow{box-shadow:none;background:none;border:0;padding:0;color:var(--ink-soft)}.hero-note{box-shadow:none;background:none;border:0;padding:0;font-size:.9rem}.hero-visual{min-width:0}.hero-tv{padding:10px;background:#12231b;border-radius:22px;box-shadow:0 28px 70px #102a2350;position:relative}.hero-tv img{width:100%;border-radius:13px}.hero-tv:after{content:'';display:block;position:absolute;bottom:-16px;left:40%;width:20%;height:16px;background:#263a31;clip-path:polygon(35% 0,65% 0,75% 85%,100% 85%,100% 100%,0 100%,0 85%,25% 85%)}.hero-caption{margin-top:28px;color:var(--ink-soft);font-size:.85rem;text-align:center}.platform-strip{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 30px;padding:25px 0;border-block:1px solid var(--line);align-items:center}.platform-strip a{text-decoration:none;font-weight:750;color:var(--ink)}.platform-strip small{display:block;font-size:.7rem;font-weight:500;color:var(--ink-soft)}.tour{padding:80px 0}.tour>.section-head{margin:0 auto 45px;text-align:center}.tour-layout{display:grid;grid-template-columns:1.1fr .9fr;gap:55px;align-items:start}.tour-stage{position:sticky;top:110px;min-width:0;padding:22px 0}.stage-back{background:radial-gradient(ellipse at 25% 15%,#96d8ad55,transparent 55%),linear-gradient(135deg,#254c3a,#152b23);border-radius:30px;padding:35px 22px 40px;min-height:405px;display:grid;align-content:center;position:relative;overflow:hidden}.tv-shell{background:#0d1713;border:7px solid #101a16;border-radius:15px;box-shadow:0 24px 35px #0005;overflow:hidden;aspect-ratio:16/9;position:relative;width:100%;transition:opacity .25s}.tv-shell img{width:100%;height:100%;object-fit:contain}.tv-shell:after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:#ffffff12}.device-preview{height:100%;background:#10231a;color:#f4faf4;padding:clamp(8px,1.7vw,20px);font-size:clamp(9px,1.25vw,15px);display:flex;flex-direction:column;gap:.5em}.device-preview h3{margin:0;font-size:1.35em}.preview-row{display:flex;justify-content:space-between;gap:6px;padding:.6em;background:#203b2e;border-radius:6px}.preview-row strong{color:#a8e6bf}.preview-label{color:#a8e6bf;font-size:.75em;letter-spacing:.04em;margin-top:auto}.phone-shell{width:32%;min-width:100px;aspect-ratio:9/17;background:#101a16;border:5px solid #101a16;border-radius:21px;position:relative;margin:-14% 0 -9% auto;box-shadow:0 18px 30px #0008;transform:rotate(3deg);overflow:hidden}.phone-shell .device-preview{font-size:clamp(8px,1vw,12px);padding:9px;border-radius:15px}.phone-shell .preview-row{display:block}.tour-controls{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:14px}.tour-controls button{background:var(--surface);border:1px solid var(--line-strong);color:var(--ink);font:inherit;font-size:.8rem;border-radius:999px;padding:8px 13px;cursor:pointer}.tour-controls button[aria-pressed=true]{background:var(--accent);color:var(--button-ink)}.tour-step{min-height:42vh;display:flex;flex-direction:column;justify-content:center;padding:28px 0;border-bottom:1px solid var(--line);scroll-margin-top:120px}.tour-step:last-child{border:0}.tour-step .time{color:var(--accent);font-size:.85rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.tour-step h3{font-size:clamp(1.8rem,3.2vw,2.8rem);line-height:1.07;letter-spacing:-.045em;margin:12px 0}.tour-step p{font-size:1.1rem;color:var(--ink-soft);margin:0}.tour-caption{font-size:.8rem;color:var(--ink-soft);text-align:center;margin-top:12px}.comparison{padding:45px;background:linear-gradient(135deg,#173e2e,#102b20);color:#f5f8f0;border-radius:28px}.comparison p{color:#c7e0d0}.comparison .button{background:#e5f4e8;color:#143b2a}.feature-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.feature-strip article{padding:16px 0;border-top:2px solid var(--line-strong)}.feature-strip h3{margin:8px 0}.feature-strip p{color:var(--ink-soft)}.page-shell{padding-bottom:30px}.faq details{box-shadow:none}.store-card .screen-placeholder{margin-bottom:16px}.store-card .status{color:var(--accent)}.platform-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.platform-grid a{display:block;text-decoration:none;color:var(--ink);padding:22px;border:1px solid var(--line);background:var(--surface);border-radius:20px}.platform-grid strong{display:block;font-size:1.25rem}.platform-grid span{color:var(--ink-soft);font-size:.9rem}.hero-canvas{opacity:.24}@media(max-width:960px){.hero{grid-template-columns:1fr;min-height:0}.tour-layout{gap:24px}.stage-back{min-height:320px;padding:22px 12px 34px}.tour-stage{top:100px}}@media(max-width:700px){.header-inner{flex-wrap:wrap}.hero{padding:32px 0;gap:24px}.tour{padding:44px 0}.tour-layout{display:flex;flex-direction:column;gap:0}.tour-stage{top:0;z-index:5;width:100%;background:var(--bg);padding:8px 0 12px}.stage-back{min-height:0;padding:12px 12px 26px;max-height:37vh}.tv-shell{width:80%;margin:auto}.phone-shell{width:22%;min-width:65px;margin:-14% 0 -5% auto;max-height:130px}.phone-shell .device-preview{font-size:7px;padding:5px}.tour-caption{margin:4px 0;font-size:.72rem}.tour-step{min-height:39vh;padding:24px 0;scroll-margin-top:48vh}.site-header{position:relative}.feature-strip,.platform-grid{grid-template-columns:1fr}.comparison{padding:24px}.tour-stage .preview-row{padding:.3em}.tour-stage .device-preview{gap:.3em}.tour-controls button{padding:5px 9px}.tour-stage .preview-label{font-size:.7em}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}.hero-canvas{display:none}}
+
+/* Product wordmark and low-emphasis resource navigation */
+.brand{gap:10px;flex-shrink:0;align-items:center;text-decoration:none!important}.brand-mark{width:50px;height:50px;border-radius:13px;box-shadow:none}.brand-text{display:flex;flex-direction:column;justify-content:center;gap:3px;line-height:1}.brand-text .word-family{font-size:1.55rem;font-weight:850;letter-spacing:-.065em;line-height:.95}.brand-text .word-dashboard{font-size:.72rem;font-weight:780;letter-spacing:.19em;text-transform:uppercase;color:var(--accent);line-height:1.1}.footer-links a{font-size:.9rem}.resource-note{font-size:.93rem;color:var(--ink-soft);max-width:70ch}.resource-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.resource-actions a{font-weight:700}.header-inner{flex-wrap:wrap}@media(max-width:720px){.brand-mark{width:44px;height:44px}.brand-text .word-family{font-size:1.38rem}.brand-text .word-dashboard{font-size:.64rem}.main-nav{width:auto;gap:2px}.main-nav a{padding:8px 10px;font-size:.9rem}}
+</style>
+<style>.policy-content{max-width:100%;overflow-wrap:anywhere}.policy-content h1{font-size:clamp(2.4rem,5vw,4rem);line-height:1.1;letter-spacing:-.04em}.policy-content h2{margin-top:2.2rem;letter-spacing:-.025em}.policy-content table{border-collapse:collapse;width:100%;font-size:.95rem}.policy-content td,.policy-content th{border:1px solid var(--line-strong);padding:12px;vertical-align:top;text-align:left}.policy-content th{background:var(--surface-2)}@media(max-width:600px){.policy-content table{display:block;overflow-x:auto}.policy-content td,.policy-content th{min-width:125px}}</style></head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="header-inner">
+<a aria-label="Family Dashboard home" class="brand" href="index.html">
+<img alt="" class="brand-mark" src="data:image/webp;base64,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"/>
+<span aria-hidden="true" class="brand-text"><span class="word-family">Family</span><span class="word-dashboard">Dashboard</span></span>
+</a>
+<nav aria-label="Main navigation" class="main-nav">
+<a href="index.html">Home</a>
+<a href="apps.html">Get the apps</a>
+<a href="setup.html">Set up</a>
+</nav>
+</div>
+</header>
+<div class="page-shell">
+<main class="container" id="main"><section class="page-hero compact"><div class="eyebrow">Privacy</div><p class="small">Source: <a href="https://github.com/pievdelta/family-dashboard-server/blob/privacy-policy-dec-2026/PRIVACY.md">GitHub policy revision</a> · pending merge in PR #1.</p></section><article class="panel policy-content"><h1>Privacy Policy</h1>
+<p><em>Effective December 6, 2026</em></p>
+<p>This policy covers the <strong>Family Dashboard</strong> app for Roku, the <strong>Family Dashboard Server</strong>,
+and the <strong>Family Dashboard</strong> apps for Android, Android TV, Fire TV, iPhone and iPad (where available), together with the server’s browser dashboard (together, "Family Dashboard"). The developer is Clear Sight Soultions LLC (referred to as "we" or "us").</p>
+<h2>The short version</h2>
+<p>Family Dashboard is built so that <strong>we never receive your family's information.</strong> There are
+no accounts with us, no ads, no analytics and no tracking. Your calendar, chores and settings
+stay on a computer in your home and in a Firebase project that <strong>you</strong> create and own.</p>
+<h2>What each part stores, and where</h2>
+<p><strong>Roku app.</strong> Remembers its settings on the Roku device: your home server's address, whether
+demo data is on, and your sound and screen preferences. It talks only to the Family Dashboard
+Server on your home network and loads the map and weather images that server provides. It
+does not send anything to us or to anyone else.</p>
+<p><strong>Family Dashboard Server.</strong> Runs on a computer you own. It keeps your settings (family
+members' names and colors, places, calendar links and keys you enter) in files on that
+computer, along with the TVs that have opened the dashboard (a random ID, model name, the
+name you give each TV, and when it was last on). To build the dashboard, it contacts these services directly from your home:</p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Why</th>
+<th>What it receives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Your calendar provider (for example Google Calendar or Outlook)</td>
+<td>Read the calendar links you add</td>
+<td>The private link you provided</td>
+</tr>
+<tr>
+<td>Open-Meteo, OpenWeather (if you add a key), Iowa Environmental Mesonet</td>
+<td>Weather and radar</td>
+<td>The locations you set up</td>
+</tr>
+<tr>
+<td>OpenStreetMap (map tiles and Nominatim), CARTO, OSRM</td>
+<td>Maps, finding addresses, drive times</td>
+<td>Map areas, event addresses, start and end points</td>
+</tr>
+<tr>
+<td>AlphaPortal (only if you turn on bus tracking)</td>
+<td>Your school bus location</td>
+<td>Your AlphaPortal sign-in token</td>
+</tr>
+<tr>
+<td>Firebase, run by Google (only if you connect it)</td>
+<td>Chores, to-dos and settings for the phone app</td>
+<td>Your family's chore data, in your own project</td>
+</tr>
+<tr>
+<td>Your Home Assistant (only if you connect it)</td>
+<td>Show the devices you pick and alert you about them</td>
+<td>Your Home Assistant token; it stays on your home network</td>
+</tr>
+<tr>
+<td>GitHub</td>
+<td>Check once a day for new versions</td>
+<td>Your network address and the server's version number</td>
+</tr>
+<tr>
+<td>The AI company you choose: Google (Gemini), Anthropic (Claude) or OpenAI (only if you add your own key)</td>
+<td>Meal ideas and sorting a brain dump, only when you ask</td>
+<td>What you type, family first names, the foods and interests you entered for your kids, food allergies you entered for anyone in the family, the grocery list, pantry staples and planned meals</td>
+</tr>
+</tbody>
+</table>
+<p>Each service handles that information under its own privacy policy. We do not operate any of
+them and do not receive what they receive.</p>
+<p><strong>Phone and tablet apps.</strong> Stores chores, rewards, to-dos, the grocery list, pantry staples, the meal plan, family member names and any food allergies you enter in the
+Firebase project you connected to your server. Private to-dos stay with the parent who wrote
+them. The app pairs with your server once on your home network and then talks directly to
+your Firebase project. Paired devices use anonymous Firebase authentication within your own project; this does not create an account with us. The apps have no developer-operated analytics or crash reporting. The local network permission is used to discover and connect to your home server. It also keeps the names and layouts you give your TVs there.</p>
+<p>The camera is used only to scan the pairing QR code on your server's setup page; no picture
+is saved or sent anywhere. The app works without the camera if you type the code instead.</p>
+<p>Another app on the same phone (for example AllergyCompass) can ask for your family's food
+allergies. Nothing is shared unless a parent approves that request on the phone, and then only
+the names and allergies the parent picks go to that app, on the device, never to us.</p>
+<p>On an Android TV or Fire TV, the app doesn't pair or sign in: like the Roku app, it finds the
+server on your home network and shows its dashboard. It gives the server a random ID for the
+TV and the TV's model name, so a parent can name the TV and choose what it shows.</p>
+<h2>App stores</h2>
+<p>Roku, Google Play, the Apple App Store and Amazon Appstore may process information independently when you browse, download or update apps, under their own terms and privacy policies.</p>
+<h2>AI features</h2>
+<p>AI features are off unless you add your own key from Google, Anthropic or OpenAI on the
+server's setup page. When you tap <strong>Meal ideas</strong> or <strong>Sort it out</strong>, your server sends the
+details listed above directly to the company you chose, using your key, and shows you the
+answer. Nothing it suggests is saved until you confirm it. That company handles the request
+under its own terms and privacy policy for your account.</p>
+<h2>Children</h2>
+<p>Family Dashboard is meant to be set up and managed by parents. Children's names, chores and
+rewards are stored only on your home computer and in your own Firebase project. We do not
+collect, see or share any information about children, and Family Dashboard contains no ads. If a parent turns on AI features and
+asks for meal ideas, kids' first names and the foods, interests and allergies the parent entered go to
+the AI company the parent chose, as described above.</p>
+<h2>Your control</h2>
+<p>Everything is yours to change or delete: edit or remove settings from the server's setup page
+or the phone app, delete your Firebase project in the Firebase console, and uninstall the
+apps and server at any time. Because we never receive your data, there is nothing for us to
+delete.</p>
+<h2>Flights (optional)</h2>
+<p>If a family turns on flights, the server looks for flight numbers in the family's calendar and
+asks FlightAware about those flights, under the family's own FlightAware key: only the airline
+and flight number are sent, never names, notes or other events. With an OpenSky account, the
+server also asks OpenSky where planes are, which sends nothing about the family. What comes
+back stays on the family's own computer and TVs. Client names in calendar events show on the
+family's TVs like any other event.</p>
+<h2>Music (optional)</h2>
+<p>If a family turns on music, the server runs go-librespot (Spotify) or shairport-sync (AirPlay),
+programs the family installs itself. Phones on the home Wi-Fi play to them, and the server sends
+the sound and the song's name, artist and cover to the family's own TVs. Nothing about what you
+play goes to the developer. Spotify and Apple handle your listening under your own account and
+their own privacy policies.</p>
+<h2>Delete your data</h2>
+<p>This is how to delete what <strong>Family Dashboard</strong> (the phone, tablet and TV apps and the Family Dashboard Server) keeps. The developer holds none of your data, so there is no
+request to send to us. You manage deletion yourself; deletion and retention by third-party services are subject to their own policies.</p>
+<ol>
+<li><strong>One person or item:</strong> in the phone or tablet app, open parent mode and delete the person, chore,
+to-do, grocery, meal or allergy. It's removed from your Firebase project and the TV.</li>
+<li><strong>One phone or TV:</strong> in the app's TV tab, remove the device from Paired devices or Your TVs,
+then uninstall the app from it. Uninstalling also removes everything the app kept on that device.</li>
+<li><strong>Everything:</strong> delete your Firebase project in the Firebase console
+(console.firebase.google.com &gt; Project settings &gt; Delete project). That removes all chores,
+rewards, to-dos, lists, meal plans, names, allergies and paired devices. Then uninstall the
+server and delete its folder, which holds your settings, calendar links and keys.</li>
+</ol>
+<p>Nothing is kept afterward by us. Google deletes a Firebase project 30 days after you delete
+it, under Google's own policy. AI companies you used keep requests under the terms of your own
+account with them.</p>
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be posted here with a new effective date.</p>
+<h2>Contact</h2>
+<p>Questions about privacy: open an issue at
+<a href="https://github.com/pievdelta/family-dashboard-server/issues">https://github.com/pievdelta/family-dashboard-server/issues</a></p>
+<p>GitHub issues are public. Do not include personal information, children's details, private calendar links, tokens or credentials in an issue.</p>
+</article></main>
+</div>
+<footer class="footer">
+<div class="footer-inner">
+<div>
+<strong>Made by Clear Sight</strong>
+<div class="small">© 2026 Family Dashboard · Clear Sight</div>
+</div>
+<nav aria-label="Footer" class="footer-links">
+<a href="privacy.html">Privacy</a>
+<a href="support.html">Troubleshooting</a>
+<a href="https://github.com/pievdelta/family-dashboard-server">GitHub</a>
+</nav>
+</div>
+</footer>
+</body>
+</html>
