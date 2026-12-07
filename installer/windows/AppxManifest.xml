@@ -46,13 +46,6 @@
         <uap5:Extension Category="windows.startupTask" Executable="FamilyDashboardBackground.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:StartupTask TaskId="FamilyDashboardServer" Enabled="true" DisplayName="Family Dashboard Server" />
         </uap5:Extension>
-        <!-- let phones and TVs on the home network reach it, with no firewall question -->
-        <desktop2:Extension Category="windows.firewallRules">
-          <desktop2:FirewallRules Executable="node\node.exe">
-            <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="all" />
-            <desktop2:Rule Direction="in" IPProtocol="UDP" Profile="all" />
-          </desktop2:FirewallRules>
-        </desktop2:Extension>
       </Extensions>
     </Application>
   </Applications>
@@ -63,4 +56,14 @@
     <Capability Name="privateNetworkClientServer" />
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
+
+  <Extensions>
+    <!-- let phones and TVs on the home network reach it, with no firewall question -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="node\node.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="all" />
+        <desktop2:Rule Direction="in" IPProtocol="UDP" Profile="all" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
 </Package>
