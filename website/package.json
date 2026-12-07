@@ -1,0 +1,8 @@
+{
+  "name": "family-dashboard-website",
+  "private": true,
+  "description": "dashboard.loux.io: plain pages, nothing to build",
+  "scripts": {
+    "build": "echo Static pages, nothing to build"
+  }
+}
