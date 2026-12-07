@@ -3,11 +3,22 @@ name: Release
 # Push a tag like v5.2.0 (matching package.json) to build and publish:
 #   family-dashboard-server-<version>.tar.gz   what installed servers update from
 #   Family-Dashboard-Server-<version>.pkg      the Mac installer
+#   Family-Dashboard-Server-<version>-windows-x64.msix
+#                                              the Windows package, for the Microsoft Store
+#   install-linux.sh                           the Linux installer (curl ... | bash)
 #   SHA256SUMS                                 checksums the updater verifies
+#
+# Run it from the Actions tab with "test only" ticked to build and check
+# everything without publishing a release.
 on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch:
+    inputs:
+      test_only:
+        description: Build and test the installers, but don't publish a release
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -112,8 +123,65 @@ jobs:
           name: pkg
           path: dist/*.pkg
 
+  linux:
+    needs: bundle
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: dist
+      - name: Install with install-linux.sh, as a person would
+        run: |
+          FD_BUNDLE=$(ls "$PWD"/dist/family-dashboard-server-*.tar.gz) bash installer/linux/install.sh
+          systemctl is-active family-dashboard
+          curl -fsS -o /dev/null http://localhost:3000/setup
+          test -f ~/.local/share/family-dashboard/Settings/config.txt
+          tail -20 ~/.local/share/family-dashboard/Settings/logs/server.log
+      - name: Run it again (an update keeps the settings)
+        run: |
+          echo "# kept" >> ~/.local/share/family-dashboard/Settings/config.txt
+          FD_BUNDLE=$(ls "$PWD"/dist/family-dashboard-server-*.tar.gz) bash installer/linux/install.sh
+          grep -q "# kept" ~/.local/share/family-dashboard/Settings/config.txt
+      - name: Uninstall
+        run: |
+          bash installer/linux/install.sh --uninstall
+          if systemctl is-active --quiet family-dashboard; then echo "still running"; exit 1; fi
+          test -f ~/.local/share/family-dashboard/Settings/config.txt
+
+  windows-msix:
+    needs: bundle
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: dist
+      - name: Build the package
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME }}
+        run: |
+          $b = (Get-ChildItem dist/family-dashboard-server-*.tar.gz).FullName
+          ./installer/windows/build-msix.ps1 -Bundle $b -NodeMajor $env:NODE_MAJOR
+      - name: Test it
+        shell: pwsh
+        run: ./installer/windows/test-msix.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msix
+          path: dist/*.msix
+
   publish:
-    needs: [bundle, mac-pkg]
+    needs: [bundle, mac-pkg, linux, windows-msix]
+    if: ${{ !inputs.test_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -124,7 +192,8 @@ jobs:
       - name: Checksums and release notes
         run: |
           VERSION=${{ needs.bundle.outputs.version }}
-          cd dist && sha256sum *.tar.gz *.pkg > SHA256SUMS && cat SHA256SUMS && cd ..
+          cp installer/linux/install.sh dist/install-linux.sh
+          cd dist && sha256sum *.tar.gz *.pkg *.msix install-linux.sh > SHA256SUMS && cat SHA256SUMS && cd ..
           # this version's section of CHANGELOG.md
           awk -v v="$VERSION" '$0 ~ "^## "v"( |$)" {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Family Dashboard Server $VERSION" > notes.md
@@ -133,5 +202,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=${{ needs.bundle.outputs.version }}
-          gh release create "v$VERSION" dist/*.tar.gz dist/*.pkg dist/SHA256SUMS \
+          gh release create "v$VERSION" dist/*.tar.gz dist/*.pkg dist/*.msix dist/install-linux.sh dist/SHA256SUMS \
             --title "Family Dashboard Server $VERSION" --notes-file notes.md

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Microsoft Store package for Family Dashboard Server. build-msix.ps1 fills in
+  __NAME__, __PUBLISHER__, __PUBLISHER_NAME__ and __VERSION__. The first three must
+  match Partner Center (the app's Product identity page); the release workflow
+  reads them from the repository variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER and
+  MSIX_PUBLISHER_NAME.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 desktop2 rescap">
+
+  <Identity Name="__NAME__" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Family Dashboard Server</DisplayName>
+    <PublisherDisplayName>__PUBLISHER_NAME__</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>The home server for Family Dashboard: calendars, chores, weather and more for your TV, phone and tablet.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="FamilyDashboard" Executable="FamilyDashboard.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Family Dashboard Server"
+        Description="Opens the Family Dashboard setup page and keeps the server running."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- start the server (without opening anything) when the person signs in -->
+        <uap5:Extension Category="windows.startupTask" Executable="FamilyDashboardBackground.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:StartupTask TaskId="FamilyDashboardServer" Enabled="true" DisplayName="Family Dashboard Server" />
+        </uap5:Extension>
+        <!-- let phones and TVs on the home network reach it, with no firewall question -->
+        <desktop2:Extension Category="windows.firewallRules">
+          <desktop2:FirewallRules Executable="node\node.exe">
+            <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="all" />
+            <desktop2:Rule Direction="in" IPProtocol="UDP" Profile="all" />
+          </desktop2:FirewallRules>
+        </desktop2:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <Capability Name="internetClientServer" />
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

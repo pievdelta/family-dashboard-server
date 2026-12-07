@@ -449,6 +449,8 @@ export function setupExtras(app, { choresSection = async () => '', calendarsSect
       if (L.notes) body += `<div class="notes">${esc(L.notes)}</div>`;
       if (s.installing) {
         body += `<p>${esc(s.step || 'Installing')}...</p>`;
+      } else if (process.env.FD_UPDATES === 'store') {
+        body += `<p>Updates come from the Microsoft Store. Open the Store, go to <b>Downloads</b> (or <b>Library</b>) and click <b>Get updates</b>. Your settings stay as they are.</p>`;
       } else if (updater.managed) {
         body += `<p class="muted">Your settings, keys and paired devices stay as they are. It takes about a minute.</p>
           <form method="post" action="/setup/update/install"><button>Update to ${esc(L.version)}</button></form>`;

@@ -4,10 +4,13 @@
 // change in the app, or after it installed an update. If the server crashes,
 // it is started again after a short pause.
 //
-// Installed by the Mac installer (FD_HOME is set), it also:
+// Installed by the Mac or Linux installer (FD_HOME is set), it also:
 //   - runs the version named in FD_HOME/current.json
 //   - goes back to the previous version if a new one keeps failing to start
 //   - writes the log to <data folder>/logs/server.log, keeping it small
+// The Windows (Microsoft Store) package sets FD_PACKAGED=1 instead: the Store
+// installs and updates the code, so there is one version and no rollback, but
+// the log file and never-give-up restarts work the same.
 // Self-contained on purpose: this file outlives the versions it starts.
 import { spawn } from 'child_process';
 import fs from 'fs';
@@ -20,6 +23,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const home = process.env.FD_HOME || '';
 const installed = Boolean(home && fs.existsSync(path.join(home, 'versions')));
 const dataDir = process.env.FD_DATA || (installed ? path.join(home, 'Settings') : here);
+// runs in the background (installed or Store package): log to a file, never give up
+const service = installed || process.env.FD_PACKAGED === '1';
 
 let child = null;
 let stopping = false;
@@ -31,8 +36,8 @@ const logDir = path.join(dataDir, 'logs');
 const logFile = path.join(logDir, 'server.log');
 const LOG_MAX = 2 * 1024 * 1024;
 function writeLog(chunk) {
-  process.stdout.write(chunk);
-  if (!installed) return;
+  try { process.stdout.write(chunk); } catch (e) {}
+  if (!service) return;
   try {
     fs.mkdirSync(logDir, { recursive: true });
     if (fs.existsSync(logFile) && fs.statSync(logFile).size > LOG_MAX) {
@@ -119,18 +124,20 @@ function start() {
     return setTimeout(start, 60000);
   }
   const startedAt = Date.now();
-  if (installed) {
+  if (service) {
     fs.mkdirSync(dataDir, { recursive: true });
-    say(`Starting server ${pick.state.version}${pick.state.pending ? ' (new)' : ''}.`);
+    say(installed ? `Starting server ${pick.state.version}${pick.state.pending ? ' (new)' : ''}.` : 'Starting server.');
   }
   child = spawn(process.execPath, [pick.file], {
-    stdio: installed ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+    stdio: service ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     cwd: dataDir,
     env: { ...process.env, FD_LAUNCHER: '1', FD_DATA: dataDir }
   });
-  if (installed) {
+  if (service) {
     child.stdout.on('data', writeLog);
     child.stderr.on('data', writeLog);
+  }
+  if (installed) {
     clearTimeout(healthyTimer);
     if (pick.state.pending) healthyTimer = setTimeout(markHealthy, HEALTHY_AFTER_MS);
   }
@@ -143,7 +150,7 @@ function start() {
       quickCrashes = 0;
       return start();
     }
-    if (code === 0 && !signal && !installed) return process.exit(0);
+    if (code === 0 && !signal && !service) return process.exit(0);
 
     const quick = Date.now() - startedAt < 30000;
     if (installed && quick && pick.state.pending) {
@@ -153,12 +160,12 @@ function start() {
       writeState({ ...state, startedTries: tries });
     }
     quickCrashes = quick ? quickCrashes + 1 : 0;
-    if (!installed && quickCrashes >= 5) {
+    if (!service && quickCrashes >= 5) {
       console.error('[Launcher] The server keeps stopping right after it starts. Fix the error above, then run npm start again.');
       return process.exit(1);
     }
     // installed: never give up, but wait longer between tries (up to 5 minutes)
-    const wait = Math.min(installed ? 300 : 30, 2 ** quickCrashes);
+    const wait = Math.min(service ? 300 : 30, 2 ** quickCrashes);
     say(`The server stopped (${signal || `code ${code}`}). Starting it again in ${wait} s.`);
     setTimeout(start, wait * 1000);
   });
