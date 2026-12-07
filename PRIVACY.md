@@ -3,7 +3,7 @@
 *Effective December 6, 2026*
 
 This policy covers the **Family Dashboard** app for Roku, the **Family Dashboard Server**,
-and the **Family Dashboard** apps for Android, Android TV, Fire TV, iPhone and iPad (where available; the Android app was first released as Chore Bounty Board), together with the server’s browser dashboard (together, "Family Dashboard"). The developer is Clear Sight Soultions LLC (referred to as "we" or "us").
+and the **Family Dashboard** apps for Android, Android TV, Fire TV, iPhone and iPad (where available), together with the server’s browser dashboard (together, "Family Dashboard"). The developer is Clear Sight Soultions LLC (referred to as "we" or "us").
 
 ## The short version
 
