@@ -3,6 +3,6 @@
   "private": true,
   "description": "dashboard.loux.io: plain pages, nothing to build",
   "scripts": {
-    "build": "echo Static pages, nothing to build"
+    "build": "rm -rf dist && mkdir dist && cp *.html dist/"
   }
 }
