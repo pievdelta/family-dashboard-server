@@ -1,9 +1,9 @@
 # Privacy Policy
 
-*Effective November 26, 2026*
+*Effective December 6, 2026*
 
 This policy covers the **Family Dashboard** app for Roku, the **Family Dashboard Server**,
-and the **Family Dashboard** app for Android and Android TV (first released as Chore Bounty Board) (together, "Family Dashboard").
+and the **Family Dashboard** apps for Android, Android TV, Fire TV, iPhone and iPad (where available), together with the server’s browser dashboard (together, "Family Dashboard"). The developer is Clear Sight Soultions LLC (referred to as "we" or "us").
 
 ## The short version
 
@@ -37,10 +37,10 @@ name you give each TV, and when it was last on). To build the dashboard, it cont
 Each service handles that information under its own privacy policy. We do not operate any of
 them and do not receive what they receive.
 
-**Android app.** Stores chores, rewards, to-dos, the grocery list, pantry staples, the meal plan, family member names and any food allergies you enter in the
+**Phone and tablet apps.** Stores chores, rewards, to-dos, the grocery list, pantry staples, the meal plan, family member names and any food allergies you enter in the
 Firebase project you connected to your server. Private to-dos stay with the parent who wrote
 them. The app pairs with your server once on your home network and then talks directly to
-your Firebase project. It also keeps the names and layouts you give your TVs there.
+your Firebase project. Paired devices use anonymous Firebase authentication within your own project; this does not create an account with us. The apps have no developer-operated analytics or crash reporting. The local network permission is used to discover and connect to your home server. It also keeps the names and layouts you give your TVs there.
 
 The camera is used only to scan the pairing QR code on your server's setup page; no picture
 is saved or sent anywhere. The app works without the camera if you type the code instead.
@@ -52,6 +52,10 @@ the names and allergies the parent picks go to that app, on the device, never to
 On an Android TV or Fire TV, the app doesn't pair or sign in: like the Roku app, it finds the
 server on your home network and shows its dashboard. It gives the server a random ID for the
 TV and the TV's model name, so a parent can name the TV and choose what it shows.
+
+## App stores
+
+Roku, Google Play, the Apple App Store and Amazon Appstore may process information independently when you browse, download or update apps, under their own terms and privacy policies.
 
 ## AI features
 
@@ -65,7 +69,7 @@ under its own terms and privacy policy for your account.
 
 Family Dashboard is meant to be set up and managed by parents. Children's names, chores and
 rewards are stored only on your home computer and in your own Firebase project. We do not
-collect, see or share any information about children. If a parent turns on AI features and
+collect, see or share any information about children, and Family Dashboard contains no ads. If a parent turns on AI features and
 asks for meal ideas, kids' first names and the foods, interests and allergies the parent entered go to
 the AI company the parent chose, as described above.
 
@@ -95,11 +99,10 @@ their own privacy policies.
 
 ## Delete your data
 
-This is how to delete what **Family Dashboard** (the Android, Android TV, Fire TV and Roku apps
-and the Family Dashboard Server) keeps. The developer holds none of your data, so there is no
-request to send: you delete it yourself, and it's gone right away.
+This is how to delete what **Family Dashboard** (the phone, tablet and TV apps and the Family Dashboard Server) keeps. The developer holds none of your data, so there is no
+request to send to us. You manage deletion yourself; deletion and retention by third-party services are subject to their own policies.
 
-1. **One person or item:** in the Android app, open parent mode and delete the person, chore,
+1. **One person or item:** in the phone or tablet app, open parent mode and delete the person, chore,
    to-do, grocery, meal or allergy. It's removed from your Firebase project and the TV.
 2. **One phone or TV:** in the app's TV tab, remove the device from Paired devices or Your TVs,
    then uninstall the app from it. Uninstalling also removes everything the app kept on that device.
@@ -120,3 +123,5 @@ If this policy changes, the new version will be posted here with a new effective
 
 Questions about privacy: open an issue at
 https://github.com/pievdelta/family-dashboard-server/issues
+
+GitHub issues are public. Do not include personal information, children's details, private calendar links, tokens or credentials in an issue.
