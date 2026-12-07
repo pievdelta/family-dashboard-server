@@ -532,8 +532,22 @@
       '<div class="row1"><div class="big">' + esc(w.temp != null ? Math.round(w.temp) + '°' : '--') + '</div><img alt="" src="' + wxImg(w.iconCode || w.condition) + '"></div>' +
       '<div class="cond">' + esc(w.condition || '') + '</div><div class="sub">' + esc(advice(w)) + '</div>' +
       '<div class="hours">' + arr(w.hourly).slice(0, 8).map(function (h) { return '<div>' + esc(niceTime(h.time)) + '<img alt="" src="' + wxImg(h.icon) + '"><b>' + esc(Math.round(h.temp)) + '°</b>' + (h.pop ? esc(Math.round(h.pop)) + '%' : '&nbsp;') + '</div>'; }).join('') + '</div>' +
-      '<div class="days">' + arr(w.daily).slice(0, 7).map(function (x) { return '<div>' + esc(title(x.dayName)) + '<img alt="" src="' + wxImg(x.icon) + '"><b>' + esc(x.high) + '°</b>' + esc(x.low) + '°</div>'; }).join('') + '</div></div>' +
+      '<div class="days">' + arr(w.daily).slice(0, 7).map(function (x) { return '<div>' + esc(title(x.dayName)) + '<img alt="" src="' + wxImg(x.icon) + '"><b>' + esc(x.high) + '°</b>' + esc(x.low) + '°</div>'; }).join('') + '</div>' + moonRow(w.moon) + '</div>' +
       '<div class="map f ring" data-f="radar" data-full="radar">' + radarTiles(w) + '<div class="badge">Radar  ·  OK for full screen</div></div></div>';
+  }
+  // 5.20: the moon tonight, drawn to its real phase (northern sky: waxing lit on the right)
+  function moonPic(m, size) {
+    var k = Math.max(0, Math.min(1, Number(m.illumination) / 100)), rx = Math.abs(1 - 2 * k) * 50;
+    var outer = m.waxing ? 1 : 0, inner = (k > 0.5) === Boolean(m.waxing) ? 1 : 0;
+    var lit = k <= 0.01 ? '' : k >= 0.99 ? '<circle cx="50" cy="50" r="50" fill="#F4EFE6"/>'
+      : '<path d="M50 0 A50 50 0 0 ' + outer + ' 50 100 A' + rx.toFixed(2) + ' 50 0 0 ' + inner + ' 50 0Z" fill="#F4EFE6"/>';
+    return '<svg viewBox="0 0 100 100" width="' + size + '" height="' + size + '"><circle cx="50" cy="50" r="49" fill="#2A3530" stroke="#56635C" stroke-width="2"/>' + lit + '</svg>';
+  }
+  function moonRow(m) {
+    if (!m || !m.name) return '';
+    var soon = [m.nextFull && m.nextFull.label ? 'Full moon ' + m.nextFull.label : '', m.nextNew && m.nextNew.label ? 'New moon ' + m.nextNew.label : ''].filter(Boolean);
+    if (m.nextNew && m.nextFull && m.nextNew.ms < m.nextFull.ms) soon.reverse();
+    return '<div class="moon">' + moonPic(m, 64) + '<div><b>' + esc(m.name) + '</b>  <span>' + esc(m.illumination + '% lit') + '</span><div class="sub">' + esc(soon.join('  ·  ')) + '</div></div></div>';
   }
   function radarTiles(w) {
     var base = arr(w.radarBaseTiles), over = arr(w.radarOverlayTiles);
@@ -1076,6 +1090,8 @@
   var audio = $('#music'), nowPlaying = null, musicOn = false, musicBlocked = false, quietSince = 0, musicPoll = null;
   function wantMusic() { return Boolean(nowPlaying && nowPlaying.playing && nowPlaying.stream && layout().music !== false); }
   function startMusic() {
+    // the music stopped while the TV was waiting for OK: nothing to start
+    if (!nowPlaying || !nowPlaying.stream) { musicBlocked = false; musicOn = false; renderFoot(); return; }
     audio.src = nowPlaying.stream + '?lead=2&t=' + Date.now();
     audio.muted = muted;
     musicOn = true; musicBlocked = false;
@@ -1143,11 +1159,14 @@
     var root = layer.hidden ? stage : layer, cur = current(), list = focusables(root);
     if (!cur || list.indexOf(cur) < 0) { setFocus(list[0] || null); return true; }
     var a = rectOf(cur), best = null, bestScore = Infinity, slack = 4 * scale;
+    var topRow = Boolean(cur.closest && cur.closest('#tabs.homebar, #wx'));
     list.forEach(function (el) {
       if (el === cur) return;
       var b = rectOf(el), dx = b.x - a.x, dy = b.y - a.y;
       var ok = dir === 'left' ? b.r <= a.l + slack : dir === 'right' ? b.l >= a.r - slack : dir === 'up' ? b.b <= a.t + slack : b.t >= a.b - slack;
       if (!ok) return;
+      // the top row (Menu, the person, the music card) is one row: left and right stay on it
+      if (topRow && (dir === 'left' || dir === 'right') && (b.t > a.b || b.b < a.t)) return;
       var horiz = dir === 'left' || dir === 'right';
       var score = (horiz ? Math.abs(dx) : Math.abs(dy)) + (horiz ? Math.abs(dy) : Math.abs(dx)) * 2.2;
       if (score < bestScore) { bestScore = score; best = el; }
@@ -1260,7 +1279,8 @@
     var wasIdle = document.body.classList.contains('idle');
     lastKey = Date.now();
     if (wasIdle) { document.body.classList.remove('idle'); renderFoot(); }
-    var cur = current(), onTab = layer.hidden && cur && cur.classList.contains('stab'), onChip = layer.hidden && cur && cur.classList.contains('chip');
+    // a real section tab switches sections; Menu and the person button just move along the row
+    var cur = current(), onTab = layer.hidden && cur && cur.classList.contains('stab') && cur.hasAttribute('data-section'), onChip = layer.hidden && cur && cur.classList.contains('chip');
     if (k === 'ArrowLeft' || c === 37) {
       if (wasIdle) return e.preventDefault(); // the first press just shows where you are
       if (onTab) switchSection(-1); else if (onChip) switchChip(-1); else move('left');

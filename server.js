@@ -25,6 +25,7 @@ import { createFlights } from './flights.js';
 import { setupRoutines } from './setup-routines.js';
 import { setupCalendars } from './setup-calendars.js';
 import { card } from './setup-ui.js';
+import { moonInfo } from './moon.js';
 import { buildRoutines, needsApproval, nextStreak, isRoutineChore } from './routines.js';
 
 // what a screen that isn't a named TV shows (a browser, an older Roku)
@@ -1731,7 +1732,9 @@ function attachRadarTileUrls(hostHeader, wxLocId) {
   const xf = ((lon + 180) / 360) * n;
   const yf = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
   const radarHome = { x: (xf - (centerTileX - 1)) / 3, y: (yf - (centerTileY - 1)) / 3 };
-  return { ...wxData, radarBaseTiles, radarOverlayTiles, radarHome };
+  // 5.20: tonight's moon and the next full and new moon (moon.js, no outside service)
+  const moon = moonInfo(Date.now(), (d) => nyDateLblFmt.format(d));
+  return { ...wxData, radarBaseTiles, radarOverlayTiles, radarHome, moon };
 }
 
 function getBusMapTiles(lat, lon, zoom = 15, hostHeader = `localhost:${PORT}`) {

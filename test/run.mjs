@@ -684,6 +684,23 @@ await test("app schedule: no two events share a day, start time and title (apps 
   }
 });
 
+await test('moon: phases and the next full and new moon match the almanac', async () => {
+  const { moonInfo } = await import('../moon.js');
+  const iso = (d) => d.toISOString();
+  // full moon 2025-01-13 22:27 UTC, new moon 2025-01-29 12:36 UTC, full moon 2025-02-12 13:53 UTC
+  const a = moonInfo(Date.parse('2025-01-10T00:00:00Z'), iso);
+  assert.ok(Math.abs(a.nextFull.ms - Date.parse('2025-01-13T22:27:00Z')) < 3 * 3600000, a.nextFull.label);
+  assert.equal(a.waxing, true);
+  const b = moonInfo(Date.parse('2025-01-20T00:00:00Z'), iso);
+  assert.ok(Math.abs(b.nextNew.ms - Date.parse('2025-01-29T12:36:00Z')) < 3 * 3600000, b.nextNew.label);
+  assert.ok(Math.abs(b.nextFull.ms - Date.parse('2025-02-12T13:53:00Z')) < 3 * 3600000, b.nextFull.label);
+  assert.equal(b.waxing, false);
+  const full = moonInfo(Date.parse('2025-01-13T22:27:00Z'), iso);
+  assert.equal(full.name, 'Full moon'); assert.ok(full.illumination >= 99);
+  const nu = moonInfo(Date.parse('2025-01-29T12:36:00Z'), iso);
+  assert.equal(nu.name, 'New moon'); assert.ok(nu.illumination <= 1);
+});
+
 if (failed) {
   console.log(`\n${failed} failed`);
   process.exit(1);

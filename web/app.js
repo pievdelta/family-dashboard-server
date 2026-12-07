@@ -379,7 +379,23 @@
           ${w.todayMaxPop ? `<div style="color:var(--info)">Rain chance today ${esc(w.todayMaxPop)}%</div>` : ''}</div></div>
           <div class="wx-hours">${arr(w.hourly).map(h => `<div><div class="h">${esc(hourLabel(h.time))}</div>${icon(h.icon)}<div class="v">${esc(h.temp)}°</div><div class="p">${h.pop ? esc(h.pop) + '%' : ''}</div></div>`).join('')}</div></div>
         <div class="card"><h3>The week ahead <small>${esc(name)}</small></h3><div class="wx-days">${arr(w.daily).map(x => `<div class="wx-day"><span>${esc(titleCase(x.dayName))}</span>${icon(x.icon)}<span><b>${esc(x.high)}°</b> <span class="faint">/ ${esc(x.low)}°</span></span><span class="p">${x.pop ? esc(x.pop) + '% rain' : ''}</span></div>`).join('')}</div></div>
+        ${moonCard(w.moon)}
       </div>${radar(w)}</div>`;
+  }
+  // 5.20: the moon tonight, drawn to its real phase (northern sky: waxing lit on the right)
+  function moonPic(m, size) {
+    const k = Math.max(0, Math.min(1, Number(m.illumination) / 100)), r = 50, rx = Math.abs(1 - 2 * k) * r;
+    const outer = m.waxing ? 1 : 0, inner = (k > 0.5) === Boolean(m.waxing) ? 1 : 0;
+    const lit = k <= 0.01 ? '' : k >= 0.99 ? '<circle cx="50" cy="50" r="50" fill="#F4EFE6"/>'
+      : `<path d="M50 0 A50 50 0 0 ${outer} 50 100 A${rx.toFixed(2)} 50 0 0 ${inner} 50 0Z" fill="#F4EFE6"/>`;
+    return `<svg class="moonpic" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="${esc(m.name)}"><circle cx="50" cy="50" r="49" fill="#2A3530" stroke="#56635C" stroke-width="2"/>${lit}</svg>`;
+  }
+  function moonCard(m) {
+    if (!m || !m.name) return '';
+    const soon = [m.nextFull && m.nextFull.label ? `Full moon ${m.nextFull.label}` : '', m.nextNew && m.nextNew.label ? `New moon ${m.nextNew.label}` : ''].filter(Boolean);
+    if (m.nextNew && m.nextFull && m.nextNew.ms < m.nextFull.ms) soon.reverse();
+    return `<div class="card"><h3>The moon <small>Tonight</small></h3><div class="moonrow">${moonPic(m, 72)}<div><b style="font-size:20px">${esc(m.name)}</b>
+      <div class="muted">${esc(m.illumination)}% lit</div><div class="faint small">${esc(soon.join(' · '))}</div></div></div></div>`;
   }
 
   function renderTravel() {

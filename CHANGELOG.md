@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.20.0
+- New: the moon on the Weather page (web page and /tv). It shows tonight's phase, how much is lit, and the dates of the next full and new moon. The Roku app shows it from version 4.6.4.
+- Fixed: on /tv, Right from Menu now goes to the person picker (Everyone) and then the music card, instead of jumping down to the screens.
+- Fixed: on /tv, pressing OK after the music had stopped could show an error.
+
 ## 5.19.6
 - Fixed: the phone app (versions before 2.12) crashed at launch when two events on the same day had the same start time and title, such as two kids' "Brush teeth" at 7:00 AM (since 5.18.3). The schedule the server shares with the app now adds whose it is ("Brush teeth · Maya") when two would match.
 

@@ -309,3 +309,9 @@ body.touch .stab.on { background: none; }
 body.touch #tabs .stab.menu { background: var(--raised); }
 body.touch .fdmenu .mi.on { box-shadow: none; }
 body.touch #hint .d { font-size: 24px; }
+
+/* 5.20: the moon on the Weather screen */
+.wxnow .moon { display: flex; align-items: center; gap: 22px; margin-top: 18px; font-size: 28px; }
+.wxnow .moon svg { flex: none; }
+.wxnow .moon span { color: var(--text2); margin-left: 10px; }
+.wxnow .moon .sub { font-size: 24px; color: var(--text3); margin-top: 4px; }

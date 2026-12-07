@@ -269,3 +269,7 @@ a { color: var(--accent); }
 .map-people button { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; color: #F4EFE6; font-weight: 700; white-space: nowrap; }
 .map-people button i { width: 10px; height: 10px; border-radius: 50%; }
 .map-people button.on { background: #F4EFE6; color: #0b1611; }
+
+/* 5.20: the moon on the Weather tab */
+.moonrow { display: flex; align-items: center; gap: 18px; }
+.moonrow .moonpic { flex: none; }
