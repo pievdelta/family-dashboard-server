@@ -47,7 +47,11 @@ Write-Host "Node $(& "$Layout/node/node.exe" --version)"
 
 # 3. FamilyDashboard.exe, with the C# compiler that comes with Windows
 $Csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $Csc /nologo /target:winexe /optimize+ /win32icon:"$Here/icon.ico" /out:"$Layout/FamilyDashboard.exe" "$Here/FamilyDashboard.cs"
+# (csc wants backslashes: it reads "/" inside a path as the start of an option)
+$Src = Join-Path $Here "FamilyDashboard.cs"
+$Ico = Join-Path $Here "icon.ico"
+$Exe = Join-Path $Layout "FamilyDashboard.exe"
+& $Csc /nologo /target:winexe /optimize+ "/win32icon:$Ico" "/out:$Exe" $Src
 if ($LASTEXITCODE -ne 0) { throw "FamilyDashboard.cs didn't compile" }
 Copy-Item "$Layout/FamilyDashboard.exe" "$Layout/FamilyDashboardBackground.exe"
 
