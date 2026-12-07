@@ -1,0 +1,14 @@
+# AWS Amplify: publishes the website/ folder (dashboard.loux.io) as-is. No build step.
+# The server itself is not part of this; Amplify only serves these pages.
+version: 1
+applications:
+  - appRoot: website
+    frontend:
+      phases:
+        build:
+          commands:
+            - echo "Static pages, nothing to build"
+      artifacts:
+        baseDirectory: .
+        files:
+          - '**/*'
