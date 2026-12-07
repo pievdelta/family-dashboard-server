@@ -41,6 +41,51 @@ works on Intel and Apple silicon Macs.
 For a Mac that lives by the TV, turn on automatic login so the server comes back
 after a power cut.
 
+## Install on Windows
+
+Get **Family Dashboard Server** from the Microsoft Store, then open it from the Start
+menu. Your browser opens the setup page, the same as on a Mac.
+
+It runs in the background whenever you're signed in to Windows (you can turn that off in
+**Settings > Apps > Startup**), and the Store keeps it up to date. Opening it from the
+Start menu again just opens the setup page. Needs 64-bit Windows 10 (version 1809) or
+Windows 11.
+
+| What | Where |
+|---|---|
+| Your settings, keys and log | `%LOCALAPPDATA%\Packages\<Family Dashboard Server>\LocalState\Settings` (the setup page's **Open folder** button goes there) |
+| Remove it | **Settings > Apps**, Family Dashboard Server, **Uninstall** (this removes the settings too) |
+
+Set the PC never to sleep (**Settings > System > Power**), or the dashboard stops while
+it sleeps. Music on the TVs isn't available on Windows yet.
+
+## Install on Linux (and Raspberry Pi)
+
+On Ubuntu, Debian, Raspberry Pi OS (64-bit) or another Linux with systemd, open a
+terminal and run this as yourself (not with `sudo`; it asks for your password when it
+needs it):
+
+```
+curl -fsSL https://github.com/pievdelta/family-dashboard-server/releases/latest/download/install-linux.sh | bash
+```
+
+It downloads Node and the newest server, checks both against their checksums, and sets
+the server to start whenever the computer starts, even before anyone logs in. It prints
+the setup page's address when it's done. Run the same command again to repair it.
+Updates come from the setup page, as on a Mac.
+
+A Raspberry Pi 4 or 5 makes a good always-on server. Use the 64-bit Raspberry Pi OS.
+
+| What | Where |
+|---|---|
+| Your settings, keys and log | `~/.local/share/family-dashboard/Settings` |
+| The program | `~/.local/share/family-dashboard` |
+| Its status | `systemctl status family-dashboard` |
+| Remove it | the same command, ending `\| bash -s -- --uninstall` (settings are kept; add `--delete-settings` to remove them too) |
+
+Music on the TVs works on Linux too: `sudo apt install shairport-sync` for AirPlay (see
+[Music on the TVs](#music-on-the-tvs-optional)).
+
 ## Web page
 
 `http://<server address>:3000/` is the family dashboard for a computer or phone browser:
@@ -298,9 +343,20 @@ forward its port to the internet.
 
 1. Update `version` in `package.json` and add a `## x.y.z` section to `CHANGELOG.md`.
 2. Commit, then `git tag vx.y.z && git push --tags`.
-3. The **Release** workflow tests the server, builds the update bundle and the Mac
-   installer, and publishes them with a `SHA256SUMS` file. Installed servers see it
-   within a day.
+3. The **Release** workflow tests the server, builds the update bundle, the Mac
+   installer and the Windows package, test-installs the Windows and Linux versions,
+   and publishes them with a `SHA256SUMS` file. Installed servers see it within a day.
+4. Upload the release's `.msix` to the app's submission in Microsoft Partner Center.
+
+To try the installers without releasing, run the **Release** workflow from the Actions
+tab with **test only** ticked.
+
+The Windows package's identity comes from three repository variables (Settings >
+Secrets and variables > Actions > Variables), copied from the app's **Product identity**
+page in Partner Center: `MSIX_IDENTITY_NAME` (Package/Identity/Name),
+`MSIX_PUBLISHER` (Package/Identity/Publisher, `CN=...`) and `MSIX_PUBLISHER_NAME`
+(Package/Properties/PublisherDisplayName). Without them the package only works for
+testing.
 
 To sign and notarize the installer later, add `PKG_SIGN_IDENTITY` and
 `NOTARY_PROFILE` secrets to the repository and set up the signing certificate on the

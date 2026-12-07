@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.21.0
+- New: Windows. Family Dashboard Server comes as a Microsoft Store package: it starts with Windows, opens the setup page from the Start menu, lets phones and TVs through the firewall, and the Store keeps it updated.
+- New: Linux, including Raspberry Pi. One command installs it, starts it with the computer, and it updates from the setup page like the Mac version.
+
 ## 5.20.0
 - New: the moon on the Weather page (web page and /tv). It shows tonight's phase, how much is lit, and the dates of the next full and new moon. The Roku app shows it from version 4.6.4.
 - Fixed: on /tv, Right from Menu now goes to the person picker (Everyone) and then the music card, instead of jumping down to the screens.
