@@ -76,7 +76,7 @@ file for Samsung's TV Seller Office.
 ## Submit it to Samsung
 
 1. Go to **seller.samsungapps.com/tv** and sign up (as Clear Sight).
-2. **Applications → Create Application**: name *Family Dashboard*, type *Tizen Web*, language
+2. **Applications → Create Application**: name *Family Dashboard for TV* (it must match the name in `config.xml`), type *Tizen Web*, language
    *English*.
 3. Upload the `.wgt` under **App Package**. Fill in the description, the icon and screenshots
    (1920 x 1080), age rating (all ages), and the privacy policy:
