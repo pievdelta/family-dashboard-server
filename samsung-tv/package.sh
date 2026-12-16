@@ -3,10 +3,10 @@
 # Needs Tizen Studio (with its TV extension) and a Samsung certificate profile made in
 # its Certificate Manager. See README.md in this folder.
 #
-#   bash samsung-tv/package.sh "Family Dashboard"     <- your certificate profile's name
+#   bash samsung-tv/package.sh Family_Dashboard     <- your certificate profile (Tizen saves "Family Dashboard" as Family_Dashboard)
 set -euo pipefail
 cd "$(dirname "$0")"
-PROFILE="${1:?Give your certificate profile's name, like: bash samsung-tv/package.sh \"Family Dashboard\"}"
+PROFILE="${1:?Give your certificate profile's name, like: bash samsung-tv/package.sh Family_Dashboard}"
 TIZEN="${TIZEN:-$(command -v tizen || echo "$HOME/tizen-studio/tools/ide/bin/tizen")}"
 [ -x "$TIZEN" ] || { echo "Can't find Tizen Studio's 'tizen' command. Is Tizen Studio installed in ~/tizen-studio?" >&2; exit 1; }
 bash prepare.sh

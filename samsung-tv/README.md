@@ -39,7 +39,7 @@ It's made on your Mac and stays there. Don't send it or its password to anyone.
 
 1. In Tizen Studio, click **Tools → Certificate Manager**, then the **+** button.
 2. Choose **Samsung**, then **TV**, then **Next**.
-3. Name the profile `Family Dashboard` and click **Next**.
+3. Name the profile `Family Dashboard` and click **Next**. (Tizen saves it as `Family_Dashboard`, with an underscore: that is the name the build uses.)
 4. **Create a new author certificate**. Type a name (Clear Sight) and a password, and
    write the password down somewhere safe. Click **Next**.
 5. Sign in with your Samsung account when asked.
@@ -55,7 +55,7 @@ Open **Terminal** and paste these, one at a time:
 ```
 git clone https://github.com/pievdelta/family-dashboard-server.git ~/family-dashboard-server
 cd ~/family-dashboard-server
-bash samsung-tv/package.sh "Family Dashboard"
+bash samsung-tv/package.sh Family_Dashboard
 ```
 
 (Next time, skip the first line, and run `git pull` instead to get the newest version.)
