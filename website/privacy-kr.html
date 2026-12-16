@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1" name="viewport"/>
+  <meta content="Family Dashboard 개인정보 처리방침" name="description"/>
+  <title>개인정보 처리방침 | Family Dashboard</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f1e7;
+      --bg-elevated: rgba(255,255,255,0.82);
+      --surface: #fffdf9;
+      --surface-2: #f4efe5;
+      --ink: #183329;
+      --ink-soft: #486559;
+      --line: rgba(24, 51, 41, 0.10);
+      --line-strong: rgba(24, 51, 41, 0.18);
+      --accent: #194c39;
+      --accent-2: #ef6d3d;
+      --accent-3: #95d8ae;
+      --button-ink: #ffffff;
+      --shadow: 0 20px 50px rgba(17, 33, 27, 0.08);
+      --shadow-strong: 0 24px 70px rgba(17, 33, 27, 0.16);
+      --radius-xl: 28px;
+      --radius-lg: 22px;
+      --radius-md: 16px;
+      --max: 1180px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1b17;
+        --bg-elevated: rgba(17, 31, 25, 0.82);
+        --surface: #13241d;
+        --surface-2: #183027;
+        --ink: #eff8f1;
+        --ink-soft: #b5ccc0;
+        --line: rgba(239, 248, 241, 0.08);
+        --line-strong: rgba(239, 248, 241, 0.16);
+        --accent: #96ddb0;
+        --accent-2: #ff8558;
+        --accent-3: #23523f;
+        --button-ink: #082117;
+        --shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+        --shadow-strong: 0 32px 80px rgba(0, 0, 0, 0.32);
+      }
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.7 system-ui, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif;
+      text-rendering: optimizeLegibility;
+      word-break: keep-all;
+    }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    a:hover { text-decoration-thickness: 2px; }
+    a:focus-visible, button:focus-visible, summary:focus-visible {
+      outline: 3px solid var(--accent-2);
+      outline-offset: 4px;
+      border-radius: 8px;
+    }
+    .skip-link {
+      position: absolute;
+      left: 16px;
+      top: -64px;
+      background: var(--surface);
+      color: var(--ink);
+      padding: 12px 14px;
+      border-radius: 12px;
+      z-index: 1000;
+      box-shadow: var(--shadow);
+    }
+    .skip-link:focus { top: 16px; }
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(14px);
+      background: var(--bg);
+      border-bottom: 1px solid var(--line);
+    }
+    .header-inner, .container {
+      width: min(calc(100% - 32px), var(--max));
+      margin: 0 auto;
+    }
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 18px;
+      padding: 14px 0;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      text-decoration: none !important;
+      color: var(--ink);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      line-height: 1;
+    }
+    .brand-text .word-family {
+      font-size: 1.55rem;
+      font-weight: 850;
+      letter-spacing: -.065em;
+      line-height: .95;
+    }
+    .brand-text .word-dashboard {
+      font-size: .72rem;
+      font-weight: 780;
+      letter-spacing: .19em;
+      text-transform: uppercase;
+      color: var(--accent);
+      line-height: 1.1;
+    }
+    .main-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .main-nav a {
+      color: var(--ink);
+      text-decoration: none;
+      padding: 10px 12px;
+      border-radius: 999px;
+      font-weight: 650;
+    }
+    .main-nav a:hover {
+      background: var(--surface);
+      box-shadow: inset 0 0 0 1px var(--line);
+    }
+    .page-shell { padding-bottom: 30px; }
+    .page-hero { padding: 36px 0 18px; }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--surface) 78%, transparent);
+      border: 1px solid var(--line);
+      color: var(--ink-soft);
+      font-size: .82rem;
+      font-weight: 800;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      box-shadow: var(--shadow);
+    }
+    .panel {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 94%, transparent), color-mix(in srgb, var(--surface) 86%, transparent));
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      padding: clamp(22px, 3vw, 34px);
+      box-shadow: var(--shadow);
+    }
+    .callout {
+      border-left: 4px solid var(--accent-2);
+      padding: 12px 16px;
+      background: color-mix(in srgb, var(--surface-2) 84%, transparent);
+      border-radius: 0 16px 16px 0;
+      color: var(--ink-soft);
+      margin: 18px 0 24px;
+    }
+    .policy-content { max-width: 100%; overflow-wrap: anywhere; }
+    .policy-content h1 {
+      font-size: clamp(2.1rem, 4.5vw, 3.4rem);
+      line-height: 1.15;
+      letter-spacing: -.03em;
+      margin-top: 0;
+    }
+    .policy-content h2 {
+      margin-top: 2.2rem;
+      letter-spacing: -.02em;
+    }
+    .policy-content table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: .95rem;
+      margin: 16px 0;
+    }
+    .policy-content td, .policy-content th {
+      border: 1px solid var(--line-strong);
+      padding: 12px;
+      vertical-align: top;
+      text-align: left;
+    }
+    .policy-content th { background: var(--surface-2); }
+    .footer { border-top: 1px solid var(--line); margin-top: 40px; }
+    .footer-inner {
+      width: min(calc(100% - 32px), var(--max));
+      margin: 0 auto;
+      padding: 26px 0 44px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 18px;
+      color: var(--ink-soft);
+    }
+    .footer a { color: var(--ink); font-size: .9rem; }
+    .footer-links { display: flex; gap: 14px; flex-wrap: wrap; }
+    .small { font-size: .95rem; color: var(--ink-soft); }
+    @media (max-width: 720px) {
+      .header-inner { padding: 12px 0; align-items: flex-start; }
+      .main-nav { width: auto; gap: 2px; }
+      .main-nav a { padding: 8px 10px; font-size: .9rem; }
+      .panel { border-radius: 22px; }
+      .brand-text .word-family { font-size: 1.38rem; }
+      .brand-text .word-dashboard { font-size: .64rem; }
+    }
+    @media (max-width: 600px) {
+      .policy-content table { display: block; overflow-x: auto; }
+      .policy-content td, .policy-content th { min-width: 125px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a aria-label="Family Dashboard 홈" class="brand" href="index.html">
+        <span aria-hidden="true" class="brand-text">
+          <span class="word-family">Family</span>
+          <span class="word-dashboard">Dashboard</span>
+        </span>
+      </a>
+      <nav aria-label="주요 메뉴" class="main-nav">
+        <a href="index.html">홈</a>
+        <a href="apps.html">앱 다운로드</a>
+        <a href="setup.html">설정 방법</a>
+        <a href="privacy.html">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <main class="container" id="main">
+      <section class="page-hero compact">
+        <div class="eyebrow">개인정보 보호</div>
+        <p class="small">GitHub 원문: <a href="https://github.com/pievdelta/family-dashboard-server/blob/main/PRIVACY.md">PRIVACY.md</a> · <a href="privacy.html">영문 개인정보 처리방침 보기</a></p>
+      </section>
+
+      <article class="panel policy-content">
+        <h1>개인정보 처리방침</h1>
+        <p><em>시행일: 2026년 12월 6일</em></p>
+
+        <div class="callout">
+          <strong>번역 안내:</strong> 본 한국어 개인정보 처리방침은 이용자의 편의를 위해 제공됩니다. 한국어 번역본과 <a href="privacy.html">영문 개인정보 처리방침</a> 간에 해석상 차이 또는 불일치가 발생하는 경우, 영문본이 우선 적용됩니다.
+        </div>
+
+        <p>본 방침은 Roku용 <strong>Family Dashboard</strong> 앱, <strong>Family Dashboard Server</strong>, 그리고 Android, Android TV, Fire TV, iPhone, iPad용 <strong>Family Dashboard</strong> 앱(제공되는 플랫폼에 한함) 및 서버의 브라우저 대시보드(이하 통칭하여 "Family Dashboard")에 적용됩니다. 개발사는 Clear Sight Soultions LLC(이하 "당사")입니다.</p>
+
+        <h2>핵심 요약</h2>
+        <p>Family Dashboard는 <strong>당사가 귀하 가족의 정보를 일절 수집하거나 전달받지 않도록</strong> 설계되었습니다. 당사 계정이 필요하지 않으며, 광고, 분석 도구, 추적 기능도 없습니다. 가족의 캘린더, 집안일, 설정 정보는 귀하의 가정 내 컴퓨터와 <strong>귀하가 직접 생성하고 소유한</strong> Firebase 프로젝트에만 저장됩니다.</p>
+
+        <h2>구성 요소별 저장 데이터 및 위치</h2>
+
+        <p><strong>Roku 앱.</strong> Roku 기기 내부에 자체 설정(가정용 서버 주소, 데모 데이터 활성화 여부, 사운드 및 화면 환경설정)만 저장합니다. 앱은 가정 내 네트워크에 있는 Family Dashboard Server와만 통신하며, 해당 서버가 제공하는 지도 및 날씨 이미지를 불러옵니다. 당사나 제3자에게 어떠한 정보도 전송하지 않습니다.</p>
+
+        <p><strong>Family Dashboard Server.</strong> 귀하가 소유한 컴퓨터에서 실행됩니다. 가족 구성원 이름 및 색상, 장소, 입력한 캘린더 링크 및 API 키 등의 설정과 대시보드를 연 TV 정보(임의 ID, 모델명, 사용자가 지정한 TV 이름, 마지막 실행 시각)를 해당 컴퓨터의 파일에 저장합니다. 대시보드를 구성하기 위해 귀하의 가정에서 아래 서비스에 직접 연결합니다.</p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>서비스</th>
+              <th>목적</th>
+              <th>전송되는 정보</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>캘린더 제공업체 (예: Google Calendar, Outlook)</td>
+              <td>추가한 캘린더 링크 읽기</td>
+              <td>사용자가 제공한 비공개 캘린더 링크</td>
+            </tr>
+            <tr>
+              <td>Open-Meteo, OpenWeather(키 입력 시), Iowa Environmental Mesonet</td>
+              <td>날씨 및 레이더 정보</td>
+              <td>사용자가 설정한 위치 정보</td>
+            </tr>
+            <tr>
+              <td>OpenStreetMap(지도 타일 및 Nominatim), CARTO, OSRM</td>
+              <td>지도 표시, 주소 검색, 이동 시간 계산</td>
+              <td>지도 영역, 일정 주소, 출발지 및 도착지</td>
+            </tr>
+            <tr>
+              <td>AlphaPortal (버스 위치 추적 기능을 켠 경우에만)</td>
+              <td>통학 버스 위치 확인</td>
+              <td>사용자의 AlphaPortal 로그인 토큰</td>
+            </tr>
+            <tr>
+              <td>Google이 운영하는 Firebase (연결한 경우에만)</td>
+              <td>모바일 앱용 집안일, 할 일 및 설정 동기화</td>
+              <td>사용자 본인의 프로젝트에 저장되는 가족 집안일 데이터</td>
+            </tr>
+            <tr>
+              <td>Home Assistant (연결한 경우에만)</td>
+              <td>선택한 기기 상태 표시 및 알림</td>
+              <td>Home Assistant 토큰 (가정 내 네트워크에만 유지됨)</td>
+            </tr>
+            <tr>
+              <td>GitHub</td>
+              <td>하루 1회 신규 버전 확인</td>
+              <td>네트워크 주소 및 서버 버전 번호</td>
+            </tr>
+            <tr>
+              <td>사용자가 선택한 AI 업체: Google(Gemini), Anthropic(Claude) 또는 OpenAI (본인 API 키 입력 시에만)</td>
+              <td>요청 시 식단 아이디어 제안 및 메모 정리</td>
+              <td>입력한 텍스트, 가족 이름, 자녀의 음식/관심사, 가족의 식품 알레르기 정보, 장보기 목록, 보유 식재료 및 계획된 식단</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p>각 서비스는 해당 업체의 개인정보 처리방침에 따라 정보를 처리합니다. 당사는 이들 서비스를 운영하지 않으며, 해당 서비스로 전송되는 정보를 전달받지 않습니다.</p>
+
+        <p><strong>스마트폰 및 태블릿 앱.</strong> 집안일, 보상, 할 일, 장보기 목록, 보유 식재료, 식단 계획, 가족 구성원 이름 및 입력한 식품 알레르기 정보를 서버와 연결된 귀하의 Firebase 프로젝트에 저장합니다. 비공개 할 일은 작성한 부모에게만 유지됩니다. 앱은 가정 내 네트워크에서 서버와 1회 페어링한 후 귀하의 Firebase 프로젝트와 직접 통신합니다. 페어링된 기기는 귀하의 프로젝트 내에서 익명 Firebase 인증을 사용하며, 당사 계정을 생성하지 않습니다. 앱에는 개발사가 운영하는 분석 또는 비정상 종료 보고 기능이 없습니다. 로컬 네트워크 권한은 가정용 서버를 검색하고 연결하는 데 사용되며, TV 이름 및 레이아웃 설정도 해당 프로젝트에 보관됩니다.</p>
+
+        <p>카메라는 서버 설정 페이지의 페어링 QR 코드를 스캔하는 용도로만 사용되며, 촬영된 이미지는 저장되거나 외부로 전송되지 않습니다. 코드를 직접 입력하면 카메라 없이도 앱을 사용할 수 있습니다.</p>
+
+        <p>동일한 스마트폰의 다른 앱(예: AllergyCompass)이 가족의 식품 알레르기 정보를 요청할 수 있습니다. 부모가 기기에서 해당 요청을 승인하지 않는 한 어떠한 정보도 공유되지 않으며, 승인 시에도 부모가 선택한 이름과 알레르기 정보만 기기 내에서 해당 앱으로 전달될 뿐 당사로는 전송되지 않습니다.</p>
+
+        <p>Android TV 또는 Fire TV(및 기타 스마트 TV)에서는 앱이 별도의 페어링이나 로그인을 요구하지 않습니다. Roku 앱과 마찬가지로 가정 내 네트워크에서 서버를 찾아 대시보드를 표시합니다. 부모가 TV 이름을 지정하고 표시할 화면을 선택할 수 있도록 TV의 임의 ID와 모델명만 서버에 전달합니다.</p>
+
+        <h2>앱 스토어</h2>
+        <p>Roku, Google Play, Apple App Store, Amazon Appstore 및 삼성 TV 앱 스토어 등 각 플랫폼은 앱 검색, 다운로드 또는 업데이트 과정에서 자체 약관 및 개인정보 처리방침에 따라 독립적으로 정보를 처리할 수 있습니다.</p>
+
+        <h2>AI 기능</h2>
+        <p>AI 기능은 서버 설정 페이지에 Google, Anthropic 또는 OpenAI의 개인 API 키를 직접 입력하지 않는 한 비활성화되어 있습니다. <strong>식단 아이디어(Meal ideas)</strong> 또는 <strong>정리하기(Sort it out)</strong>를 누르면 서버가 귀하의 키를 사용해 위에 명시된 세부 정보를 선택한 AI 업체로 직접 전송하고 결과를 표시합니다. 제안된 내용은 사용자가 확인하기 전까지 저장되지 않습니다. 해당 업체는 귀하의 계정 약관 및 개인정보 처리방침에 따라 요청을 처리합니다.</p>
+
+        <h2>아동 개인정보 보호</h2>
+        <p>Family Dashboard는 부모가 설정하고 관리하도록 설계되었습니다. 자녀의 이름, 집안일 및 보상 정보는 귀하의 가정용 컴퓨터와 귀하의 Firebase 프로젝트에만 저장됩니다. 당사는 아동에 관한 어떠한 정보도 수집, 열람 또는 공유하지 않으며, Family Dashboard에는 광고가 포함되지 않습니다. 부모가 AI 기능을 켜고 식단 아이디어를 요청하는 경우, 부모가 입력한 자녀의 이름, 음식, 관심사 및 알레르기 정보가 위에서 설명한 대로 부모가 선택한 AI 업체로 전송됩니다.</p>
+
+        <h2>사용자의 통제권</h2>
+        <p>모든 데이터는 사용자가 직접 변경하거나 삭제할 수 있습니다. 언제든지 서버 설정 페이지나 스마트폰 앱에서 설정을 수정·삭제하고, Firebase 콘솔에서 Firebase 프로젝트를 삭제하며, 앱과 서버를 제거할 수 있습니다. 당사는 귀하의 데이터를 전혀 보유하지 않으므로 당사가 별도로 삭제할 정보는 없습니다.</p>
+
+        <h2>항공편 정보 (선택 사항)</h2>
+        <p>항공편 기능을 활성화하면 서버가 가족 캘린더에서 항공편 번호를 찾아 가족 본인의 FlightAware 키로 FlightAware에 항공편 정보를 조회합니다. 이때 항공사 및 항공편 번호만 전송되며 이름, 메모 또는 기타 일정은 전송되지 않습니다. OpenSky 계정을 연결한 경우 항공기 위치 조회를 위해 OpenSky에 요청을 보내며, 이 과정에서 가족에 관한 정보는 전송되지 않습니다. 수신된 정보는 가정 내 컴퓨터와 TV에만 보관됩니다. 캘린더 일정에 포함된 이름은 일반 일정과 동일하게 가족의 TV에 표시됩니다.</p>
+
+        <h2>음악 기능 (선택 사항)</h2>
+        <p>음악 기능을 활성화하면 서버가 사용자가 직접 설치한 go-librespot(Spotify) 또는 shairport-sync(AirPlay)를 실행합니다. 가정 내 Wi-Fi에 연결된 스마트폰이 이를 통해 음악을 재생하면, 서버가 오디오와 곡명, 아티스트 및 앨범 아트를 가족의 TV로 전송합니다. 재생 기록은 개발사로 전송되지 않습니다. Spotify와 Apple은 귀하의 계정 및 각 사의 개인정보 처리방침에 따라 청취 정보를 처리합니다.</p>
+
+        <h2>데이터 삭제 방법</h2>
+        <p><strong>Family Dashboard</strong>(스마트폰, 태블릿, TV 앱 및 Family Dashboard Server)에 보관된 데이터를 삭제하는 방법은 다음과 같습니다. 개발사는 귀하의 데이터를 보유하지 않으므로 당사에 별도의 삭제 요청을 보낼 필요가 없습니다. 사용자가 직접 삭제를 관리하며, 제3자 서비스의 삭제 및 보관 정책은 각 서비스의 방침을 따릅니다.</p>
+
+        <ol>
+          <li><strong>특정 구성원 또는 항목 삭제:</strong> 스마트폰이나 태블릿 앱에서 부모 모드를 열고 구성원, 집안일, 할 일, 장보기 항목, 식단 또는 알레르기 정보를 삭제합니다. 삭제 시 귀하의 Firebase 프로젝트와 TV에서 제거됩니다.</li>
+          <li><strong>특정 스마트폰 또는 TV 삭제:</strong> 앱의 TV 탭에서 '페어링된 기기(Paired devices)' 또는 '내 TV(Your TVs)' 목록에서 기기를 제거한 뒤 해당 기기에서 앱을 삭제합니다. 앱을 삭제하면 기기에 저장된 모든 데이터도 함께 제거됩니다.</li>
+          <li><strong>모든 데이터 삭제:</strong> Firebase 콘솔(console.firebase.google.com &gt; 프로젝트 설정 &gt; 프로젝트 삭제)에서 Firebase 프로젝트를 삭제합니다. 이를 통해 모든 집안일, 보상, 할 일, 목록, 식단 계획, 이름, 알레르기 정보 및 페어링된 기기가 제거됩니다. 이후 서버를 제거하고 설정, 캘린더 링크 및 키가 저장된 서버 폴더를 삭제합니다.</li>
+        </ol>
+
+        <p>이후 당사에 남는 정보는 없습니다. Google은 자체 정책에 따라 프로젝트 삭제 후 30일 뒤에 Firebase 프로젝트를 영구 삭제합니다. 사용자가 이용한 AI 업체는 귀하와의 계정 약관에 따라 요청 기록을 보관합니다.</p>
+
+        <h2>방침 변경</h2>
+        <p>본 개인정보 처리방침이 변경되는 경우, 새로운 시행일과 함께 변경된 내용이 이 페이지에 게시됩니다.</p>
+
+        <h2>문의하기</h2>
+        <p>개인정보 보호 관련 문의 사항은 다음 GitHub 이슈 페이지에 등록해 주시기 바랍니다: <a href="https://github.com/pievdelta/family-dashboard-server/issues">https://github.com/pievdelta/family-dashboard-server/issues</a></p>
+        <p>GitHub 이슈는 공개적으로 열람됩니다. 이슈에 개인정보, 아동의 세부 정보, 비공개 캘린더 링크, 토큰 또는 인증 정보를 포함하지 마십시오.</p>
+      </article>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div>
+        <strong>Made by Clear Sight</strong>
+        <div class="small">© 2026 Family Dashboard · Clear Sight</div>
+      </div>
+      <nav aria-label="푸터 메뉴" class="footer-links">
+        <a href="privacy.html">Privacy (EN)</a>
+        <a href="privacy-kr.html">개인정보 처리방침 (KR)</a>
+        <a href="support.html">Troubleshooting</a>
+        <a href="https://github.com/pievdelta/family-dashboard-server">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
