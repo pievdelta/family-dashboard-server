@@ -1,4 +1,5 @@
-// Family Dashboard for Samsung TVs (Tizen).
+// Family Dashboard for Samsung TVs (Tizen) and LG TVs (webOS). The LG app
+// (lg-tv/) is built from these same files.
 //
 // 1. Finds the family's Family Dashboard Server: the last one it used, or by
 //    asking every address on this TV's network (port 3000) for /api/hello, the
@@ -15,7 +16,7 @@
   'use strict';
 
   var DEFAULT_PORT = 3000;
-  var KEY = { left: 37, up: 38, right: 39, down: 40, enter: 13, back: 10009, esc: 27, bksp: 8 };
+  var KEY = { left: 37, up: 38, right: 39, down: 40, enter: 13, back: 10009, webosBack: 461, esc: 27, bksp: 8 };
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), setup = $('setup'), title = $('title'), lead = $('lead'), bar = $('bar'),
     barFill = bar.getElementsByTagName('i')[0], choices = $('choices'), entry = $('entry'),
@@ -53,12 +54,35 @@
     try { window.webapis.appcommon.setScreenSaver(window.webapis.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_OFF); } catch (e) { /* not a Samsung TV */ }
   }
   function exitApp() {
-    try { window.tizen.application.getCurrentApplication().exit(); } catch (e) { window.close(); }
+    try { if (window.tizen) return window.tizen.application.getCurrentApplication().exit(); } catch (e) { /* next */ }
+    // LG webOS: back to the TV's home screen
+    try { if (window.PalmSystem && window.PalmSystem.platformBack) return window.PalmSystem.platformBack(); } catch (e) { /* next */ }
+    try { if (window.webOS && window.webOS.platformBack) return window.webOS.platformBack(); } catch (e) { /* next */ }
+    window.close();
+  }
+  function isBack(c) { return c === KEY.back || c === KEY.webosBack; }
+  // LG webOS: the TV's own network status (wired first, then Wi-Fi)
+  function webosAddress(cb) {
+    try {
+      if (typeof window.PalmServiceBridge !== 'function') return cb(null);
+      var bridge = new window.PalmServiceBridge(), done = false;
+      var finish = function (ip) { if (!done) { done = true; cb(ip); } };
+      bridge.onservicecallback = function (msg) {
+        try {
+          var j = JSON.parse(msg), w = j.wired || {}, f = j.wifi || {};
+          finish((w.state === 'connected' && w.ipAddress) || (f.state === 'connected' && f.ipAddress) || null);
+        } catch (e) { finish(null); }
+      };
+      bridge.call('luna://com.palm.connectionmanager/getStatus', '{}');
+      setTimeout(function () { finish(null); }, 3000);
+      window.fdBridge = bridge; // keep it alive until it answers
+    } catch (e) { cb(null); }
   }
   // this TV's address on the home network, like 192.168.1.37
   function myAddress(cb) {
     if (window.FD_TEST_IP !== undefined) return cb(window.FD_TEST_IP);
     try { var ip = window.webapis.network.getIp(); if (ip && ip !== '0.0.0.0') return cb(ip); } catch (e) { /* next way */ }
+    if (!window.tizen) return webosAddress(cb);
     var tries = ['ETHERNET_NETWORK', 'WIFI_NETWORK'];
     (function next() {
       var p = tries.shift();
@@ -326,11 +350,11 @@
     var c = e.keyCode, k = e.key;
     if (mode === 'dash') {
       // the dashboard lost the remote (it's in the frame): give it back
-      if (c === KEY.back) showAsk(); else focusDash();
+      if (isBack(c)) showAsk(); else focusDash();
       e.preventDefault();
       return;
     }
-    if (c === KEY.back || c === KEY.esc || (c === KEY.bksp && mode !== 'entry')) {
+    if (isBack(c) || c === KEY.esc || (c === KEY.bksp && mode !== 'entry')) {
       e.preventDefault();
       if (mode === 'ask') return closeAsk();
       if (mode === 'entry') return start2();
