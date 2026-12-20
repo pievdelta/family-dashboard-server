@@ -26,6 +26,7 @@ import { setupRoutines } from './setup-routines.js';
 import { setupCalendars } from './setup-calendars.js';
 import { card } from './setup-ui.js';
 import { moonInfo } from './moon.js';
+import { protectLocalSetup } from './request-security.js';
 import { buildRoutines, needsApproval, nextStreak, isRoutineChore } from './routines.js';
 
 // what a screen that isn't a named TV shows (a browser, an older Roku)
@@ -38,6 +39,14 @@ if (fs.existsSync('./config.txt')) {
 }
 
 const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Referrer-Policy', 'no-referrer');
+  next();
+});
+// Before CORS or any setup route: reject cross-origin browser access.
+app.use(['/setup', '/api/pair'], protectLocalSetup);
 app.use(cors());
 app.use(express.json());
 

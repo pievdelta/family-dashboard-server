@@ -42,7 +42,7 @@ export function parseJsonReply(text) {
 }
 
 async function postJson(url, headers, body) {
-  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch (e) { /* not JSON */ }
