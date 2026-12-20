@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.22.0
+- New: turn the Rokus on automatically (setup page, Screens > TVs > Turn TVs on automatically). **Every morning** at a set time on the days you pick, the chosen Rokus turn on and open Family Dashboard. **At time to leave**, the chosen Rokus turn on and show the "Time to leave" alert. Each has its own on/off switch, its own list of TVs and a "Try it now" button. Roku TVs turn on by themselves; a Roku stick or box wakes its TV over HDMI-CEC where the TV allows it.
+- The LG TV app (in `lg-tv/`) joins the Samsung one; both use the same screens.
+
 ## 5.21.0
 - New: Windows. Family Dashboard Server comes as a Microsoft Store package: it starts with Windows, opens the setup page from the Start menu, lets phones and TVs through the firewall, and the Store keeps it updated.
 - New: Linux, including Raspberry Pi. One command installs it, starts it with the computer, and it updates from the setup page like the Mac version.

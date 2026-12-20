@@ -57,7 +57,7 @@ function tail(file, lines) {
   }
 }
 
-export function setupExtras(app, { choresSection = async () => '', calendarsSection = () => '', stopsSection = () => '', updater, dataDir = process.cwd(), requestRestart, aiState = () => ({}), homeAssistant = null, displays = null, music = null, flights = null, parents = () => [], log = console.log }) {
+export function setupExtras(app, { choresSection = async () => '', calendarsSection = () => '', stopsSection = () => '', updater, dataDir = process.cwd(), requestRestart, aiState = () => ({}), homeAssistant = null, displays = null, automations = null, music = null, flights = null, parents = () => [], log = console.log }) {
   const logFile = path.join(dataDir, 'logs', 'server.log');
   let installError = null;
 
@@ -376,6 +376,53 @@ export function setupExtras(app, { choresSection = async () => '', calendarsSect
     res.redirect('/setup#tvs');
   });
 
+  // ---- TV automations (5.22): turn Rokus on in the morning and at time to leave
+  app.post('/setup/automations', homeOnly, tvForm, async (req, res) => {
+    if (!automations) return res.redirect('/setup#tvs');
+    const b = req.body || {};
+    if (b.test === 'morning' || b.test === 'leave') {
+      // try it with what's ticked on the page (and keep it)
+      if (b.test === 'morning') automations.set('morning', { enabled: b.enabled === '1', time: b.time, days: list(b.days), tvs: list(b.tvs) });
+      else automations.set('leave', { enabled: b.enabled === '1', tvs: list(b.tvs) });
+      const out = await automations.wake(automations.state[b.test].tvs, 'Test from the setup page');
+      tvNote = out.length ? out.map(r => `${r.name}: ${r.text}`).join(' · ') : 'Tick at least one Roku first.';
+      return res.redirect('/setup#tvs');
+    }
+    if (b.part === 'morning') automations.set('morning', { enabled: b.enabled === '1', time: b.time, days: list(b.days), tvs: list(b.tvs) });
+    if (b.part === 'leave') automations.set('leave', { enabled: b.enabled === '1', tvs: list(b.tvs) });
+    tvNote = 'Saved.';
+    log('[Setup] TV automations updated.');
+    res.redirect('/setup#tvs');
+  });
+
+  function automationsBlock() {
+    if (!automations) return '';
+    const rokus = automations.rokus();
+    const st = automations.state;
+    const res = st.results || {};
+    const tvBoxes = (sel) => rokus.map(d => `<label style="display:inline-flex;gap:6px;margin:4px 14px 4px 0"><input type="checkbox" name="tvs" value="${esc(d.id)}"${sel.includes(d.id) ? ' checked' : ''}>${esc(d.name)}</label>`).join('');
+    const days = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
+    const last = rokus.filter(d => res[d.id]).map(d => `<small class="${res[d.id].ok ? 'muted' : 'err'}">${esc(d.name)}: ${esc(res[d.id].text)}</small>`).join('<br>');
+    let body = `<h3 style="margin-top:22px">Turn TVs on automatically</h3>
+      <p class="muted small">Rokus can turn on and open Family Dashboard by themselves. A Roku TV turns on by itself (turn on <b>Fast TV start</b> in its Settings > System > Power); a Roku stick or box wakes its TV when the TV allows it (HDMI-CEC, often called Anynet+, SimpLink or Bravia Sync). Each Roku needs <b>Control by mobile apps</b> on (Settings > System > Advanced system settings), which it is unless someone turned it off.</p>`;
+    if (!rokus.length) return body + '<p class="muted small">No Rokus yet. A Roku shows up here after it opens Family Dashboard.</p>';
+    body += `<form method="post" action="/setup/automations" style="border-top:1px solid #8883;padding-top:10px">
+      <input type="hidden" name="part" value="morning">
+      <p><label style="display:inline-flex;gap:6px"><input type="checkbox" name="enabled" value="1"${st.morning.enabled ? ' checked' : ''}><b>Every morning</b></label>
+        at <input type="time" name="time" value="${esc(st.morning.time)}" required></p>
+      <p class="small">${days.map(([id, n]) => `<label style="display:inline-flex;gap:6px;margin:4px 12px 4px 0"><input type="checkbox" name="days" value="${id}"${st.morning.days.includes(id) ? ' checked' : ''}>${n}</label>`).join('')}</p>
+      <p class="small"><b>These TVs</b><br>${tvBoxes(st.morning.tvs)}</p>
+      <div class="row"><button>Save</button><button class="quiet" name="test" value="morning" formnovalidate>Try it now</button></div></form>
+    <form method="post" action="/setup/automations" style="border-top:1px solid #8883;padding-top:10px;margin-top:10px">
+      <input type="hidden" name="part" value="leave">
+      <p><label style="display:inline-flex;gap:6px"><input type="checkbox" name="enabled" value="1"${st.leave.enabled ? ' checked' : ''}><b>At time to leave</b></label>
+        <span class="muted small">When anyone's leave-by time comes (the "Time to leave" alert), these TVs turn on and show it.</span></p>
+      <p class="small"><b>These TVs</b><br>${tvBoxes(st.leave.tvs)}</p>
+      <div class="row"><button>Save</button><button class="quiet" name="test" value="leave" formnovalidate>Try it now</button></div></form>`;
+    if (last) body += `<p class="small" style="margin-top:10px"><b>Last time</b><br>${last}</p>`;
+    return body;
+  }
+
   function tvsSection() {
     if (!displays) return '';
     const st = displays.state;
@@ -410,6 +457,7 @@ export function setupExtras(app, { choresSection = async () => '', calendarsSect
         ${people.length ? `<p class="small"><b>Private to-dos</b><br>${people.map(m => `<label style="display:inline-flex;gap:6px;margin:4px 14px 4px 0"><input type="checkbox" name="privateTodosOf" value="${esc(m.id)}"${(p.privateTodosOf || []).includes(m.id) ? ' checked' : ''}>${esc(m.name)}'s</label>`).join('')}</p>` : ''}
       </form>`).join('')}
       <form method="post" action="/setup/layouts" style="margin-top:12px"><button class="quiet" name="add" value="1">Add a layout</button></form></details>`;
+    body += automationsBlock();
     return section('tvs', tvs.length ? true : null, 'TVs', body);
   }
 

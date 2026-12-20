@@ -684,6 +684,66 @@ await test("app schedule: no two events share a day, start time and title (apps 
   }
 });
 
+await test('automations: the morning wake and time to leave turn Rokus on and open the dashboard', async () => {
+  const { createAutomations, findDashboardApp, rokuHost } = await import('../automations.js');
+  const os = await import('node:os'); const fsx = await import('node:fs'); const px = await import('node:path');
+  assert.equal(rokuHost('::ffff:192.168.1.20'), '192.168.1.20');
+  assert.equal(rokuHost('::1'), '');
+  assert.equal(findDashboardApp('<apps><app id="12" type="appl">Netflix</app><app id="dev" type="appl" version="4.6.4">Family Dashboard for TV</app></apps>'), 'dev');
+  const tvs = [
+    { id: 'tv-kitchen', name: 'Kitchen', kind: 'roku', ip: '::ffff:192.168.1.20' },
+    { id: 'tv-den', name: 'Den', kind: 'roku', ip: '::ffff:192.168.1.21' },
+    { id: 'tv-page', name: 'Browser', kind: 'tv-page', ip: '192.168.1.22' }
+  ];
+  const calls = [];
+  const fetchImpl = async (url, opt) => {
+    calls.push(`${opt.method} ${url}`);
+    const body = url.endsWith('/query/device-info') ? (url.includes('.20:') ? '<device-info><is-tv>true</is-tv><power-mode>DisplayOff</power-mode></device-info>' : '<device-info><is-tv>false</is-tv></device-info>')
+      : url.endsWith('/query/apps') ? '<apps><app id="893513">Family Dashboard for TV</app></apps>'
+      : url.endsWith('/query/active-app') ? '<active-app><app>Roku</app></active-app>' : '';
+    return { ok: true, status: 200, text: async () => body };
+  };
+  let clock = Date.parse('2026-12-21T11:29:00Z'); // Monday 6:29 AM in New York
+  let trips = [];
+  const file = px.join(fsx.mkdtempSync(px.join(os.tmpdir(), 'fd-auto-')), 'automations.json');
+  const a = createAutomations({ file, displays: { list: () => tvs }, trips: () => trips, now: () => clock, fetchImpl, wait: async () => {}, log: () => {} });
+  a.set('morning', { enabled: true, time: '06:30', days: ['mon', 'tue'], tvs: ['tv-kitchen', 'tv-page'] });
+  await a.tick();
+  assert.equal(calls.length, 0, 'nothing before 6:30');
+  clock += 60000; await a.tick();
+  assert.deepEqual(calls, [
+    'GET http://192.168.1.20:8060/query/device-info',
+    'POST http://192.168.1.20:8060/keypress/PowerOn',
+    'GET http://192.168.1.20:8060/query/active-app',
+    'GET http://192.168.1.20:8060/query/apps',
+    'POST http://192.168.1.20:8060/launch/893513'
+  ], 'the Roku TV turns on and opens the dashboard; the browser TV is left alone');
+  assert.equal(a.state.results['tv-kitchen'].ok, true);
+  calls.length = 0; clock += 60000; await a.tick();
+  assert.equal(calls.length, 0, 'once a day');
+  // Saturday isn't picked
+  clock = Date.parse('2026-12-26T11:30:00Z'); await a.tick();
+  assert.equal(calls.length, 0, 'not on a day that is not picked');
+  // off: nothing
+  a.set('morning', { enabled: false, time: '06:30', days: ['mon'], tvs: ['tv-kitchen'] });
+  clock = Date.parse('2026-12-28T11:30:00Z'); await a.tick();
+  assert.equal(calls.length, 0, 'turned off');
+  // time to leave: a Roku stick gets Home instead of PowerOn
+  a.set('leave', { enabled: true, tvs: ['tv-den'] });
+  trips = [{ id: 'leave-maya-1', leaveByMs: clock + 10 * 60000, who: 'Maya' }];
+  await a.tick();
+  assert.equal(calls.length, 0, 'not before the leave-by time');
+  clock += 10 * 60000; await a.tick();
+  assert.deepEqual(calls.slice(0, 2), ['GET http://192.168.1.21:8060/query/device-info', 'POST http://192.168.1.21:8060/keypress/Home']);
+  assert.ok(calls.includes('POST http://192.168.1.21:8060/launch/893513'));
+  calls.length = 0; clock += 60000; await a.tick();
+  assert.equal(calls.length, 0, 'once per trip');
+  // settings survive a restart
+  const b = createAutomations({ file, displays: { list: () => tvs }, now: () => clock, fetchImpl, log: () => {} });
+  assert.deepEqual(b.state.leave.tvs, ['tv-den']);
+  assert.equal(b.state.morning.enabled, false);
+});
+
 await test('moon: phases and the next full and new moon match the almanac', async () => {
   const { moonInfo } = await import('../moon.js');
   const iso = (d) => d.toISOString();

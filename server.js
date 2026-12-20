@@ -20,6 +20,7 @@ import { setupExtras } from './setup-extras.js';
 import { startAI, aiSettings } from './ai.js';
 import { startHomeAssistant } from './home-assistant.js';
 import { createDisplays, buildLists, BUILT_IN_PROFILES } from './displays.js';
+import { createAutomations } from './automations.js';
 import { createMusic } from './music.js';
 import { createFlights } from './flights.js';
 import { setupRoutines } from './setup-routines.js';
@@ -2212,6 +2213,16 @@ app.get('/api/map/full', (req, res) => {
 const updater = createUpdater({ version: SERVER_VERSION, repo: UPDATE_REPO === 'off' ? '' : UPDATE_REPO, requestRestart });
 // Each TV's own layout (tvs.json, shared with the app through Firebase)
 const displays = createDisplays({ file: path.join(process.cwd(), 'tvs.json') });
+// 5.22: turn the Rokus on in the morning and at time to leave (set on the setup page, TVs)
+const automations = createAutomations({
+  file: path.join(process.cwd(), 'automations.json'),
+  displays,
+  timeZone: TZ,
+  trips: () => cachedTransportMembers
+    .filter(m => m.nextEventTrip && m.nextEventTrip.leaveByMs && m.nextEventTrip.startMs)
+    .map(m => ({ id: `leave-${m.id}-${m.nextEventTrip.startMs}`, leaveByMs: m.nextEventTrip.leaveByMs, who: m.name }))
+});
+if (process.env.FD_AUTOMATIONS !== 'off') automations.start();
 
 // Home Assistant (optional, read-only): picked devices on the TV and alerts when they need someone
 const homeAssistant = startHomeAssistant({ picksFile: path.join(process.cwd(), 'home-assistant.json') });
@@ -2242,7 +2253,7 @@ const setupSections = setupExtras(app, {
     const left = rows.filter(r => !r.ok).length;
     return card('stops', null, 'Stops and leave-by times', fullBody, { note: rows.length ? `${rows.length - left} on the map${left ? `, ${left} left out` : ''}` : 'None today' });
   },
-  updater, dataDir: process.cwd(), requestRestart, aiState: () => aiStatus, homeAssistant, displays, music, flights,
+  updater, dataDir: process.cwd(), requestRestart, aiState: () => aiStatus, homeAssistant, displays, automations, music, flights,
   parents: () => liveData.users.filter(u => String(u.role || '').toUpperCase() === 'PARENT' && u.name).map(u => ({ id: u.id, name: u.name }))
 });
 
