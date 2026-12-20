@@ -1,4 +1,5 @@
 import express from 'express';
+import helmet from 'helmet';
 import cors from 'cors';
 import admin from 'firebase-admin';
 import ical from 'node-ical';
@@ -38,6 +39,7 @@ if (fs.existsSync('./config.txt')) {
 }
 
 const app = express();
+app.use(helmet());
 app.use(cors());
 app.use(express.json());
 
