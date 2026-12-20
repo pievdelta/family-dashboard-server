@@ -1,6 +1,6 @@
 {
   "name": "family-dashboard-server",
-  "version": "5.22.0",
+  "version": "5.23.0",
   "description": "Home server for the Family Dashboard Roku app and the Chore Bounty Board Android app",
   "private": true,
   "license": "AGPL-3.0-or-later",
@@ -23,6 +23,7 @@
     "dotenv": "^16.6.1",
     "express": "^4.22.3",
     "firebase-admin": "^12.7.0",
+    "mpg123-decoder": "^1.0.3",
     "node-ical": "^0.18.0",
     "qrcode": "^1.5.4"
   },

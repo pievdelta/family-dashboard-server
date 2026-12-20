@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.23.0
+- New: internet radio on the TVs (setup page, Music > Radio), KEXP to start with. The server plays the station by itself, so no phone is needed; song titles show in the Now Playing card. It stops when no TV has listened for 10 minutes, or after 3 hours, and a phone playing over AirPlay takes over while it plays. Any station's MP3 stream address works.
+- New: the morning wake-up can play the radio on the TVs it turns on, and set each TV's volume (0 to 100) so it starts at a comfortable level, even if someone left it loud or muted. Volume works on Roku TVs.
+
 ## 5.22.0
 - New: turn the Rokus on automatically (setup page, Screens > TVs > Turn TVs on automatically). **Every morning** at a set time on the days you pick, the chosen Rokus turn on and open Family Dashboard. **At time to leave**, the chosen Rokus turn on and show the "Time to leave" alert. Each has its own on/off switch, its own list of TVs and a "Try it now" button. Roku TVs turn on by themselves; a Roku stick or box wakes its TV over HDMI-CEC where the TV allows it.
 - The LG TV app (in `lg-tv/`) joins the Samsung one; both use the same screens.

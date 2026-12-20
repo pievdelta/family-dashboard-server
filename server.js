@@ -2218,6 +2218,7 @@ const automations = createAutomations({
   file: path.join(process.cwd(), 'automations.json'),
   displays,
   timeZone: TZ,
+  startRadio: () => music.radioOn({ minutes: 180 }),
   trips: () => cachedTransportMembers
     .filter(m => m.nextEventTrip && m.nextEventTrip.leaveByMs && m.nextEventTrip.startMs)
     .map(m => ({ id: `leave-${m.id}-${m.nextEventTrip.startMs}`, leaveByMs: m.nextEventTrip.leaveByMs, who: m.name }))

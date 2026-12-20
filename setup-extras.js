@@ -255,6 +255,25 @@ export function setupExtras(app, { choresSection = async () => '', calendarsSect
     res.redirect('/setup#music');
   });
 
+  // 5.23: internet radio (KEXP by default), which the server can start by itself
+  app.post('/setup/radio', homeOnly, form, (req, res) => {
+    if (!music) return res.redirect('/setup#music');
+    const b = req.body || {};
+    try {
+      if (b.action === 'save') {
+        music.apply({ radioName: b.radioName, radioUrl: b.radioUrl });
+        musicNote = `Saved the station: ${music.settings.radioName}.`;
+      } else if (b.action === 'play') {
+        music.radioOn({ minutes: 180 });
+        musicNote = `${music.settings.radioName} is starting. TVs showing Family Dashboard play it in a few seconds.`;
+      } else if (b.action === 'stop') {
+        music.radioOff();
+        musicNote = 'The radio is off.';
+      }
+    } catch (e) { musicNote = e.message; }
+    res.redirect('/setup#music');
+  });
+
   function musicSection() {
     if (!music) return '';
     const st = music.status();
@@ -281,6 +300,21 @@ export function setupExtras(app, { choresSection = async () => '', calendarsSect
       <div class="row"><input name="name" value="${esc(st.name)}" maxlength="40" aria-label="Speaker name" style="flex:1;min-width:200px"><button>${st.enabled ? 'Save' : 'Turn music on'}</button></div>
       <p class="muted small">The name phones show for this speaker.</p>
       <ul class="devices">${line('spotify')}${line('airplay')}</ul></form>`;
+    if (st.enabled && st.radio) {
+      const r = st.radio;
+      const now2 = r.playing ? `<b style="color:var(--green)">Playing now</b>${r.title && r.title !== r.name ? `: ${esc([r.artist, r.title].filter(Boolean).join(' - '))}` : ''}.` : r.on ? (r.problem ? `<b style="color:var(--orange)">${esc(r.problem)}</b> Trying again...` : 'Starting...') : 'Off.';
+      body += `<h3 style="margin-top:22px">Radio</h3>
+        <p class="small">An internet radio station the server plays to the TVs by itself, with no phone needed. The morning wake-up can start it (see TVs). It stops by itself when no TV has listened for 10 minutes, or after 3 hours. A phone playing over AirPlay takes over while it plays.</p>
+        <p class="small">${now2}</p>
+        <form method="post" action="/setup/radio" class="inline">${r.on ? '<button class="quiet" name="action" value="stop">Stop the radio</button>' : '<button name="action" value="play">Play the radio now</button>'}</form>
+        <details style="margin-top:8px"><summary class="small">Change the station</summary>
+        <form method="post" action="/setup/radio">
+          <div class="row"><input name="radioName" value="${esc(r.name)}" maxlength="40" aria-label="Station name" style="width:12em">
+          <input name="radioUrl" value="${esc(r.url)}" maxlength="300" aria-label="Stream address" style="flex:1;min-width:240px">
+          <button name="action" value="save">Save station</button></div>
+          <p class="muted small">The station's MP3 stream address (most stations list one for VLC or other players). KEXP: <code>https://kexp-mp3-128.streamguys1.com/kexp128.mp3</code></p>
+        </form></details>`;
+    }
     if (st.enabled) {
       const ago = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
       const tvs = (st.tvs || []).map(t => `<li><span>${esc(t.agent)} at <code>${esc(t.who)}</code></span><small>${t.until ? `listened ${Math.max(1, Math.round((t.until - t.since) / 1000))} s, ${ago(t.until)}` : `<b style="color:var(--green)">listening</b> since ${ago(t.since)}`}</small></li>`).join('');
@@ -377,18 +411,24 @@ export function setupExtras(app, { choresSection = async () => '', calendarsSect
   });
 
   // ---- TV automations (5.22): turn Rokus on in the morning and at time to leave
+  const morningFrom = (b) => {
+    const volumes = {};
+    for (const [k, v] of Object.entries(b)) if (k.startsWith('vol:') && String(v).trim() !== '') volumes[k.slice(4)] = v;
+    return { enabled: b.enabled === '1', time: b.time, days: list(b.days), tvs: list(b.tvs), radio: b.radio === '1', volumes };
+  };
   app.post('/setup/automations', homeOnly, tvForm, async (req, res) => {
     if (!automations) return res.redirect('/setup#tvs');
     const b = req.body || {};
     if (b.test === 'morning' || b.test === 'leave') {
       // try it with what's ticked on the page (and keep it)
-      if (b.test === 'morning') automations.set('morning', { enabled: b.enabled === '1', time: b.time, days: list(b.days), tvs: list(b.tvs) });
+      if (b.test === 'morning') automations.set('morning', morningFrom(b));
       else automations.set('leave', { enabled: b.enabled === '1', tvs: list(b.tvs) });
-      const out = await automations.wake(automations.state[b.test].tvs, 'Test from the setup page');
+      const st2 = automations.state[b.test];
+      const out = await automations.wake(st2.tvs, 'Test from the setup page', b.test === 'morning' ? { volumes: st2.volumes || {}, radio: st2.radio } : {});
       tvNote = out.length ? out.map(r => `${r.name}: ${r.text}`).join(' · ') : 'Tick at least one Roku first.';
       return res.redirect('/setup#tvs');
     }
-    if (b.part === 'morning') automations.set('morning', { enabled: b.enabled === '1', time: b.time, days: list(b.days), tvs: list(b.tvs) });
+    if (b.part === 'morning') automations.set('morning', morningFrom(b));
     if (b.part === 'leave') automations.set('leave', { enabled: b.enabled === '1', tvs: list(b.tvs) });
     tvNote = 'Saved.';
     log('[Setup] TV automations updated.');
@@ -411,7 +451,11 @@ export function setupExtras(app, { choresSection = async () => '', calendarsSect
       <p><label style="display:inline-flex;gap:6px"><input type="checkbox" name="enabled" value="1"${st.morning.enabled ? ' checked' : ''}><b>Every morning</b></label>
         at <input type="time" name="time" value="${esc(st.morning.time)}" required></p>
       <p class="small">${days.map(([id, n]) => `<label style="display:inline-flex;gap:6px;margin:4px 12px 4px 0"><input type="checkbox" name="days" value="${id}"${st.morning.days.includes(id) ? ' checked' : ''}>${n}</label>`).join('')}</p>
-      <p class="small"><b>These TVs</b><br>${tvBoxes(st.morning.tvs)}</p>
+      <p class="small"><b>These TVs</b> <span class="muted">and the volume to set each one to (0 to 100; blank leaves it as it is)</span></p>
+      <ul class="devices">${rokus.map(d => `<li><label style="display:inline-flex;gap:6px;flex:1"><input type="checkbox" name="tvs" value="${esc(d.id)}"${st.morning.tvs.includes(d.id) ? ' checked' : ''}>${esc(d.name)}</label>
+        <label class="small">Volume <input type="number" name="vol:${esc(d.id)}" min="0" max="100" step="1" value="${st.morning.volumes && st.morning.volumes[d.id] != null ? esc(st.morning.volumes[d.id]) : ''}" placeholder="keep" style="width:5em"></label></li>`).join('')}</ul>
+      <p class="small"><label style="display:inline-flex;gap:6px"><input type="checkbox" name="radio" value="1"${st.morning.radio ? ' checked' : ''}>Play <b>${esc(music ? music.settings.radioName : 'the radio')}</b> on them</label> <span class="muted">(Music has to be on; see Music. It stops when the TVs are turned off.)</span></p>
+      <p class="muted small">Volume works on Roku TVs (and Roku streambars). A Roku stick or box can only change the TV's volume if its remote is set up to control the TV.</p>
       <div class="row"><button>Save</button><button class="quiet" name="test" value="morning" formnovalidate>Try it now</button></div></form>
     <form method="post" action="/setup/automations" style="border-top:1px solid #8883;padding-top:10px;margin-top:10px">
       <input type="hidden" name="part" value="leave">

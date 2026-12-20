@@ -6,6 +6,10 @@
 //   AirPlay: shairport-sync (https://github.com/mikebrady/shairport-sync) shows it as an
 //            AirPlay speaker on iPhones, iPads and Macs.
 //
+//   Radio:   (5.23) an internet radio station's MP3 stream, KEXP by default. Nothing to
+//            install: the server reads the stream itself, so it can start music on its own
+//            (the morning wake-up does), with no phone sending it.
+//
 // Neither program ships with the server: a family installs the ones it wants (on a Mac,
 // "brew install go-librespot" and "brew install shairport-sync") and turns music on on the
 // setup page. Both hand this server raw audio (16-bit, 44.1 kHz, stereo); the server
@@ -18,7 +22,9 @@ import path from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { EventEmitter } from 'events';
 import crypto from 'crypto';
+import { PassThrough } from 'stream';
 import { Mp3Encoder } from '@breezystack/lamejs';
+import { MPEGDecoder } from 'mpg123-decoder';
 
 const RATE = 44100;
 const BYTES_PER_SEC = RATE * 4;           // 16-bit stereo
@@ -39,7 +45,10 @@ export const SOURCES = {
   airplay: { name: 'AirPlay', program: 'shairport-sync', brew: 'brew install shairport-sync', site: 'https://github.com/mikebrady/shairport-sync' }
 };
 
-export const MUSIC_DEFAULTS = { enabled: false, name: 'Family Dashboard', spotify: true, airplay: true, kbps: 160 };
+// KEXP's 128 kbps MP3 stream (KEXP's own player uses AAC; this server reads MP3 streams)
+export const RADIO_DEFAULT = { name: 'KEXP', url: 'https://kexp-mp3-128.streamguys1.com/kexp128.mp3' };
+export const MUSIC_DEFAULTS = { enabled: false, name: 'Family Dashboard', spotify: true, airplay: true, kbps: 160, radioName: RADIO_DEFAULT.name, radioUrl: RADIO_DEFAULT.url };
+const cleanUrl = (u) => (/^https?:\/\/[^\s"'<>]{3,300}$/.test(String(u || '').trim()) ? String(u).trim() : '');
 
 export function readMusicSettings(file) {
   try {
@@ -49,7 +58,9 @@ export function readMusicSettings(file) {
       name: cleanName(j.name) || MUSIC_DEFAULTS.name,
       spotify: j.spotify !== false,
       airplay: j.airplay !== false,
-      kbps: [128, 160, 192, 256].includes(Number(j.kbps)) ? Number(j.kbps) : MUSIC_DEFAULTS.kbps
+      kbps: [128, 160, 192, 256].includes(Number(j.kbps)) ? Number(j.kbps) : MUSIC_DEFAULTS.kbps,
+      radioName: cleanName(j.radioName) || RADIO_DEFAULT.name,
+      radioUrl: cleanUrl(j.radioUrl) || RADIO_DEFAULT.url
     };
   } catch (e) {
     return { ...MUSIC_DEFAULTS };
@@ -59,6 +70,8 @@ export function readMusicSettings(file) {
 export function saveMusicSettings(file, s) {
   const clean = { ...readMusicSettings('/nonexistent'), ...s };
   clean.name = cleanName(clean.name) || MUSIC_DEFAULTS.name;
+  clean.radioName = cleanName(clean.radioName) || RADIO_DEFAULT.name;
+  clean.radioUrl = cleanUrl(clean.radioUrl) || RADIO_DEFAULT.url;
   fs.writeFileSync(file, JSON.stringify(clean, null, 2) + '\n');
   return clean;
 }
@@ -223,19 +236,87 @@ export function airplayArgs({ name, metaPipe, port = 5050 }) {
   return ['-a', name, '-o', 'stdout', '-p', String(port), '-M', '-g', `--metadata-pipename=${metaPipe}`];
 }
 
+// ---- internet radio --------------------------------------------------------------------------
+
+/**
+ * Splits a Shoutcast/Icecast stream into audio and song titles. With "Icy-MetaData: 1" the
+ * station puts a title block after every `metaint` bytes of audio: one length byte (x16),
+ * then text like StreamTitle='Artist - Song';
+ */
+export function icySplitter(metaint, onAudio, onTitle) {
+  let left = metaint, metaLeft = -1, meta = [];
+  return (buf) => {
+    if (!metaint) return onAudio(buf);
+    let i = 0;
+    while (i < buf.length) {
+      if (metaLeft > 0) {
+        const n = Math.min(metaLeft, buf.length - i);
+        meta.push(buf.subarray(i, i + n)); i += n; metaLeft -= n;
+        if (metaLeft === 0) {
+          const text = Buffer.concat(meta).toString('utf8').replace(/\0+$/, '');
+          const m = /StreamTitle='([^']*)'/.exec(text);
+          if (m) onTitle(m[1]);
+          meta = []; left = metaint; metaLeft = -1;
+        }
+      } else if (metaLeft === -1 && left === 0) {
+        metaLeft = buf[i] * 16; i++;
+        if (metaLeft === 0) { left = metaint; metaLeft = -1; }
+      } else {
+        const n = Math.min(left, buf.length - i);
+        if (n) onAudio(buf.subarray(i, i + n));
+        i += n; left -= n;
+      }
+    }
+  };
+}
+
+/** "Artist - Song" -> { artist, title } (KEXP and most stations send it that way). */
+export function splitStreamTitle(t) {
+  const s = String(t || '').trim();
+  const i = s.indexOf(' - ');
+  return i > 0 ? { artist: s.slice(0, i).trim(), title: s.slice(i + 3).trim() } : { artist: '', title: s };
+}
+
+/** Decoded MP3 (float, per channel, any rate) -> 16-bit stereo at 44.1 kHz. */
+export function toPcm(channelData, samples, sampleRate, state = { pos: 0 }) {
+  const Lc = channelData[0], Rc = channelData[1] || channelData[0];
+  if (!samples || !Lc) return Buffer.alloc(0);
+  const clamp = (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+  if (!sampleRate || sampleRate === RATE) {
+    const out = Buffer.alloc(samples * 4);
+    for (let i = 0; i < samples; i++) { out.writeInt16LE(clamp(Lc[i]), i * 4); out.writeInt16LE(clamp(Rc[i]), i * 4 + 2); }
+    return out;
+  }
+  // another rate (48 kHz stations): straight-line resampling is plenty for radio
+  const step = sampleRate / RATE, parts = [];
+  for (let p = state.pos; p < samples - 1; p += step) {
+    const k = Math.floor(p), f = p - k;
+    parts.push(Lc[k] + (Lc[k + 1] - Lc[k]) * f, Rc[k] + (Rc[k + 1] - Rc[k]) * f);
+  }
+  const n = parts.length / 2;
+  state.pos = state.pos + n * step - samples;
+  if (state.pos < 0) state.pos = 0;
+  const out = Buffer.alloc(n * 4);
+  for (let i = 0; i < n; i++) { out.writeInt16LE(clamp(parts[2 * i]), i * 4); out.writeInt16LE(clamp(parts[2 * i + 1]), i * 4 + 2); }
+  return out;
+}
+
 // ---- the music service ---------------------------------------------------------------------
 
 export function createMusic({ file, dataDir, log = console.log, now = () => Date.now(), spawnImpl = spawn, fetchImpl = (...a) => fetch(...a), find = findProgram, apiPort = 3679, airplayPort = 5050, platform = process.platform }) {
   let settings = readMusicSettings(file);
   const workDir = path.join(dataDir, 'music');
   const addonsDir = path.join(dataDir, 'addons');
-  const sources = { spotify: new PcmSource('spotify', now), airplay: new PcmSource('airplay', now) };
+  const sources = { spotify: new PcmSource('spotify', now), airplay: new PcmSource('airplay', now), radio: new PcmSource('radio', now) };
   const procs = {};          // id -> { child, restarts, timer, problem, lastErr }
   const listenerLog = [];    // the last TVs to connect to the stream: { who, agent, since, until }
   const meta = {
     spotify: { title: '', artist: '', album: '', art: '', playing: false },
-    airplay: { title: '', artist: '', album: '', art: '', playing: false, picture: null, pictureType: 'image/jpeg' }
+    airplay: { title: '', artist: '', album: '', art: '', playing: false, picture: null, pictureType: 'image/jpeg' },
+    radio: { title: '', artist: '', album: '', art: '', playing: false }
   };
+  let radio = null;           // { wanted, until, lastListener, ctrl, decoder, out, retries, timer, problem }
+  let radioProblem = null;
   const fds = [];
   const clients = new Set();
   let shown = null, shownAt = 0; // what the TVs were last told, to ride out short gaps
@@ -378,6 +459,81 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
     } catch (e) { /* starting up, or busy: try again next time */ }
   }
 
+  // ---- internet radio: read the station, decode it, feed it in like a phone would ---------
+
+  async function radioConnect() {
+    const r = radio;
+    if (!r || !r.wanted) return;
+    const ctrl = new AbortController();
+    r.ctrl = ctrl;
+    try {
+      const res = await fetchImpl(settings.radioUrl, { headers: { 'Icy-MetaData': '1', 'User-Agent': 'FamilyDashboard/1.0' }, signal: ctrl.signal });
+      if (!res.ok || !res.body) throw new Error(`the station answered ${res.status}`);
+      const type = String(res.headers.get('content-type') || '');
+      if (type && !/mpeg|mp3|octet/i.test(type)) throw new Error(`the station sends ${type.split(';')[0]}, and only MP3 streams work here`);
+      const decoder = new MPEGDecoder();
+      await decoder.ready;
+      if (radio !== r || !r.wanted) { decoder.free(); return; }
+      r.decoder = decoder;
+      const out = new PassThrough();
+      r.out = out;
+      sources.radio.attach(out);
+      const state = { pos: 0 };
+      const feed = icySplitter(Number(res.headers.get('icy-metaint')) || 0, (mp3) => {
+        const d = decoder.decode(new Uint8Array(mp3.buffer, mp3.byteOffset, mp3.length));
+        const pcm = toPcm(d.channelData, d.samplesDecoded, d.sampleRate, state);
+        if (pcm.length) out.write(pcm);
+      }, (t) => { Object.assign(meta.radio, splitStreamTitle(t)); });
+      Object.assign(meta.radio, { playing: true });
+      radioProblem = null;
+      r.retries = 0;
+      say(`${settings.radioName} is playing.`);
+      for await (const chunk of res.body) {
+        if (radio !== r || !r.wanted) break;
+        feed(Buffer.from(chunk));
+      }
+      if (radio === r && r.wanted) throw new Error('the station stopped sending');
+    } catch (e) {
+      if (radio !== r || !r.wanted || ctrl.signal.aborted) return;
+      radioProblem = /fetch failed|ENOTFOUND|ECONN|EAI_AGAIN/i.test(`${e.message} ${e.cause?.code || ''}`) ? 'couldn\'t reach the station (is this computer online, or is the network blocking it?)' : e.message;
+      say(`${settings.radioName}: ${radioProblem}`);
+      radioCleanup(r);
+      // keep trying while it's wanted: a dropped stream comes back by itself
+      const wait = [3, 10, 30, 60][Math.min(r.retries++, 3)] * 1000;
+      r.timer = setTimeout(radioConnect, wait);
+      r.timer.unref?.();
+    }
+  }
+
+  function radioCleanup(r) {
+    try { r.ctrl?.abort(); } catch (e) {}
+    try { r.decoder?.free(); } catch (e) {}
+    try { r.out?.end(); } catch (e) {}
+    r.decoder = r.out = null;
+  }
+
+  function radioStop(why = '') {
+    const r = radio;
+    if (!r) return;
+    r.wanted = false;
+    clearTimeout(r.timer);
+    radioCleanup(r);
+    radio = null;
+    sources.radio.clear();
+    sources.radio.lastDataAt = 0;
+    Object.assign(meta.radio, { playing: false, title: '', artist: '' });
+    say(`${settings.radioName} stopped${why ? ` (${why})` : ''}.`);
+  }
+
+  // the radio stops by itself when no TV has listened for a while, or after its time is up
+  setInterval(() => {
+    if (!radio) return;
+    const t = now();
+    if (clients.size) radio.lastListener = t;
+    if (t > radio.until) radioStop('its time was up');
+    else if (t - radio.lastListener > 10 * 60000) radioStop('no TV was listening');
+  }, 15000).unref?.();
+
   // ---- mixing and encoding: one clock for everyone ----------------------------------------
 
   /** Which source plays: the one that started most recently and is still going. */
@@ -480,6 +636,7 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
       clearTimeout(restartTimer);
       clearInterval(pollTimer);
       stopChildren();
+      radioStop();
       for (const res of clients) res.end();
       clients.clear();
       idle();
@@ -512,7 +669,8 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
           refused: Boolean(p.refusedAt && now() - p.refusedAt < 10 * 60000)
         };
       }
-      return { supported, enabled: settings.enabled, name: settings.name, listeners: clients.size, sources: out, tvs: listenerLog.slice(-8).reverse() };
+      const radioState = { name: settings.radioName, url: settings.radioUrl, on: Boolean(radio), playing: sources.radio.playing(), until: radio ? radio.until : null, problem: radioProblem, title: meta.radio.title, artist: meta.radio.artist };
+      return { supported, enabled: settings.enabled, name: settings.name, listeners: clients.size, sources: out, radio: radioState, tvs: listenerLog.slice(-8).reverse() };
     },
 
     /** What the TVs need: null when music is off. */
@@ -525,11 +683,13 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
       if (!src && shown && shown.playing && t - shownAt < HOLD_PLAYING) return shown;
       const id = src ? src.id : meta.spotify.playing ? 'spotify' : meta.airplay.playing ? 'airplay' : null;
       const m = id ? meta[id] : null;
+      // the radio between song titles: show the station's name
+      if (id === 'radio' && m && !m.title && !m.artist) m.title = settings.radioName;
       const out = {
         name: settings.name,
         playing: Boolean(src),
         source: id,
-        sourceName: id ? SOURCES[id].name : '',
+        sourceName: id ? (id === 'radio' ? settings.radioName : SOURCES[id].name) : '',
         title: m?.title || '',
         artist: m?.artist || '',
         album: m?.album || '',
@@ -582,6 +742,19 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
       res.on('error', bye);
     },
 
+    /** Start the radio station (music has to be on). It stops after `minutes`, or once no TV listens for 10 minutes. */
+    radioOn({ minutes = 180 } = {}) {
+      if (!supported) throw new Error('Music needs a Mac or Linux computer for the server.');
+      if (!settings.enabled) throw new Error('Turn music on first (setup page, Music).');
+      const t = now();
+      if (radio) { radio.until = Math.max(radio.until, t + minutes * 60000); radio.lastListener = t; return true; }
+      radio = { wanted: true, until: t + minutes * 60000, lastListener: t, retries: 0 };
+      meta.radio.title = settings.radioName; meta.radio.artist = '';
+      radioConnect();
+      return true;
+    },
+    radioOff() { radioStop('turned off'); },
+
     /** GET /api/music/art: AirPlay's cover picture (Spotify's covers are plain web addresses). */
     art(req, res) {
       const m = meta.airplay;
@@ -608,6 +781,7 @@ export function createMusic({ file, dataDir, log = console.log, now = () => Date
     _clients: clients,
     _meta: meta,
     _procs: procs,
-    _airplayItem: onAirplayItem
+    _airplayItem: onAirplayItem,
+    get _radio() { return radio; }
   };
 }

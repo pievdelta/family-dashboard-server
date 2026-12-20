@@ -738,10 +738,58 @@ await test('automations: the morning wake and time to leave turn Rokus on and op
   assert.ok(calls.includes('POST http://192.168.1.21:8060/launch/893513'));
   calls.length = 0; clock += 60000; await a.tick();
   assert.equal(calls.length, 0, 'once per trip');
+  // the morning volume and the radio
+  let radioStarts = 0;
+  const v = createAutomations({ file: file + '.v', displays: { list: () => tvs }, now: () => clock, fetchImpl, wait: async () => {}, log: () => {}, startRadio: () => { radioStarts++; } });
+  v.set('morning', { enabled: true, time: '06:30', days: ['mon'], tvs: ['tv-kitchen'], radio: true, volumes: { 'tv-kitchen': '12', 'tv-den': '50' } });
+  assert.deepEqual(v.state.morning.volumes, { 'tv-kitchen': 12 }, 'only the picked TVs keep a volume');
+  calls.length = 0;
+  const out = await v.wake(['tv-kitchen'], 'test', { volumes: v.state.morning.volumes, radio: true });
+  assert.equal(radioStarts, 1);
+  assert.equal(calls.filter(c => c.endsWith('/keypress/VolumeDown')).length, 100);
+  assert.equal(calls.filter(c => c.endsWith('/keypress/VolumeUp')).length, 12);
+  assert.match(out[0].text, /volume 12/);
   // settings survive a restart
   const b = createAutomations({ file, displays: { list: () => tvs }, now: () => clock, fetchImpl, log: () => {} });
   assert.deepEqual(b.state.leave.tvs, ['tv-den']);
   assert.equal(b.state.morning.enabled, false);
+});
+
+await test('radio: an MP3 station with song titles plays to the TVs, and stops when asked', async () => {
+  const http = await import('node:http'); const os = await import('node:os'); const fsx = await import('node:fs'); const px = await import('node:path');
+  const { createMusic, icySplitter, splitStreamTitle, toPcm } = await import('../music.js');
+  const { Mp3Encoder } = await import('@breezystack/lamejs');
+  // the splitter takes title blocks out of the audio
+  const audio = [], titles = [];
+  const split = icySplitter(4, (b) => audio.push(...b), (t) => titles.push(t));
+  const meta = Buffer.from("StreamTitle='Khruangbin - Maria También';"); const blk = Buffer.alloc(Math.ceil(meta.length / 16) * 16); meta.copy(blk);
+  split(Buffer.concat([Buffer.from([1, 2, 3, 4]), Buffer.from([blk.length / 16]), blk, Buffer.from([5, 6]), Buffer.from([7, 8, 0]), Buffer.from([9])]));
+  assert.deepEqual(audio, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(splitStreamTitle(titles[0]), { artist: 'Khruangbin', title: 'Maria También' });
+  const rs = toPcm([new Float32Array(480), new Float32Array(480)], 480, 48000).length / 4;
+  assert.ok(rs >= 438 && rs <= 442, `48 kHz becomes 44.1 kHz (${rs} samples from 480)`);
+  // a pretend station: 3 seconds of MP3, sent with a title every 8000 bytes
+  const enc = new Mp3Encoder(2, 44100, 128), L = new Int16Array(1152).fill(3000), parts = [];
+  for (let i = 0; i < 115; i++) parts.push(Buffer.from(enc.encodeBuffer(L, L)));
+  const mp3 = Buffer.concat(parts);
+  const withMeta = []; for (let i = 0; i < mp3.length; i += 8000) { withMeta.push(mp3.subarray(i, i + 8000)); if (i + 8000 <= mp3.length) withMeta.push(Buffer.from([blk.length / 16]), blk); }
+  const station = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'audio/mpeg', 'icy-metaint': '8000' }); res.write(Buffer.concat(withMeta)); });
+  await new Promise(r => station.listen(0, '127.0.0.1', r));
+  const dir = fsx.mkdtempSync(px.join(os.tmpdir(), 'fd-radio-'));
+  fsx.writeFileSync(px.join(dir, 'music.json'), JSON.stringify({ enabled: true, airplay: false, spotify: false, radioName: 'KEXP', radioUrl: `http://127.0.0.1:${station.address().port}/kexp128.mp3` }));
+  const m = createMusic({ file: px.join(dir, 'music.json'), dataDir: dir, log: () => {}, platform: 'linux', find: () => null });
+  assert.throws(() => createMusic({ file: px.join(dir, 'none.json'), dataDir: dir, log: () => {}, platform: 'linux' }).radioOn(), /Turn music on/);
+  m.radioOn({ minutes: 5 });
+  for (let i = 0; i < 50 && m._sources.radio.bytes < 44100 * 4; i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(m._sources.radio.bytes > 44100 * 4, `decoded audio arrived (${m._sources.radio.bytes} bytes)`);
+  const now = m.summary();
+  assert.equal(now.source, 'radio'); assert.equal(now.sourceName, 'KEXP'); assert.equal(now.playing, true);
+  assert.equal(now.artist, 'Khruangbin');
+  assert.equal(m.status().radio.on, true);
+  m.radioOff();
+  assert.equal(m.status().radio.on, false);
+  assert.equal(m._sources.radio.bytes, 0);
+  station.close();
 });
 
 await test('moon: phases and the next full and new moon match the almanac', async () => {
