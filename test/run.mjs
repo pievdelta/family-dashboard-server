@@ -15,6 +15,10 @@ async function test(name, fn) {
   try { await fn(); console.log(`ok    ${name}`); } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${e.message}`); }
 }
 
+await test('security boundaries: setup origin, version selection, AI deadline', async () => {
+  await (await import('./security-boundaries.mjs')).checkSecurity();
+});
+
 await test('version compare', () => {
   assert.equal(newer('5.10.0', '5.9.9'), true);
   assert.equal(newer('5.2.0', '5.2.0'), false);
@@ -212,6 +216,9 @@ await test('each TV gets its own layout, and edits from the app come back', asyn
 await test('server starts and answers', async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-test-'));
   fs.copyFileSync(path.join(root, 'household.example.json'), path.join(data, 'household.json'));
+  fs.writeFileSync(path.join(data, 'firebase-app.json'), JSON.stringify({
+    apiKey: 'fake-key', applicationId: '1:123:android:fake', projectId: 'fake-project', packageName: 'io.loux.familydashboard'
+  }));
   const port = 39000 + Math.floor(Math.random() * 1000);
   const child = spawn(process.execPath, [path.join(root, 'server.js')], {
     cwd: data,
@@ -234,6 +241,21 @@ await test('server starts and answers', async () => {
     assert.ok(dash.weather !== undefined, 'dashboard has weather');
     const setup = await (await fetch(`${base}/setup`)).text();
     assert.match(setup, /Family Dashboard setup/);
+    const forbiddenSetup = await fetch(`${base}/setup/code.json`, { method: 'POST', headers: { Origin: 'https://foreign.example' } });
+    assert.equal(forbiddenSetup.status, 403);
+    const codeRes = await fetch(`${base}/setup/code.json`, { method: 'POST', headers: { Origin: base } });
+    assert.equal(codeRes.status, 200);
+    assert.equal(codeRes.headers.get('cache-control'), 'no-store');
+    const { code } = await codeRes.json();
+    const pair = () => fetch(`${base}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, deviceName: 'Synthetic test phone' }) });
+    const attempts = await Promise.all([pair(), pair()]);
+    assert.equal(attempts.filter(r => r.ok).length, 1, 'a pairing code is consumed exactly once');
+    const paired = await attempts.find(r => r.ok).json();
+    assert.ok(paired.token);
+    const refresh = await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: paired.deviceId }) });
+    assert.equal(refresh.status, 401, 'a device ID is never enough to mint a token');
+    assert.equal((await refresh.json()).token, undefined);
+
     assert.match(setup, /Updates/);
     assert.match(setup, /Address reservation/, 'setup page explains keeping the address');
     const hello = await (await fetch(`${base}/api/hello`)).json();

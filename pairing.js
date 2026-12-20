@@ -282,6 +282,9 @@ export function setupPairing(app, ctx) {
     if (++p.tries > 5) { state.pairing = null; return res.status(429).json({ error: 'Too many tries. Show a new code on the setup page.' }); }
     if (code !== p.code) return res.status(400).json({ error: 'That code isn\'t right.' });
 
+    // Claim the code before any asynchronous operation, so concurrent
+    // requests cannot both receive a token using the same pairing code.
+    state.pairing = null;
     const firebase = await firebaseFor(req);
     if (!firebase) return res.status(503).json({ error: 'This server isn\'t set up for iPhones and iPads yet. Open its setup page: under "App connection details", add the iOS app\'s details.' });
     const deviceId = `dev_${crypto.randomBytes(9).toString('hex')}`;
@@ -290,7 +293,6 @@ export function setupPairing(app, ctx) {
     try {
       await devicesRef.doc(deviceId).set({ name, kind, pairedAt: Date.now() });
       const token = await auth.createCustomToken(deviceId, { householdId });
-      state.pairing = null; // one device per code
       log(`[Setup] Paired "${name}".`);
       res.json({
         householdId,
@@ -304,13 +306,12 @@ export function setupPairing(app, ctx) {
     }
   });
 
-  // a paired device that lost its sign-in (new phone install) can get a fresh one at home
-  app.post('/api/pair/refresh', homeOnly, async (req, res) => {
-    const deviceId = String(req.body?.deviceId || '');
-    if (!ready() || !/^dev_[0-9a-f]+$/.test(deviceId)) return res.status(400).json({ error: 'Pair again.' });
-    const doc = await devicesRef.doc(deviceId).get();
-    if (!doc.exists) return res.status(404).json({ error: 'This device was removed. Pair it again.' });
-    res.json({ householdId, deviceId, token: await auth.createCustomToken(deviceId, { householdId }), firebase: (await firebaseFor(req)) || state.appConfig });
+  // A device ID is public metadata, not proof of possession. Firebase's
+  // SDK restores and refreshes valid sessions itself. If it has lost the
+  // session, require a new one-time pairing code rather than issuing a
+  // custom token to anyone who presents the old device ID.
+  app.post('/api/pair/refresh', homeOnly, (req, res) => {
+    res.status(401).json({ error: 'This device lost its sign-in. Open the family server setup page, show a new pairing code, and pair again.' });
   });
 
   app.get('/setup', homeOnly, async (req, res) => {
