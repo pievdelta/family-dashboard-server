@@ -241,6 +241,20 @@ await test('server starts and answers', async () => {
     assert.ok(dash.weather !== undefined, 'dashboard has weather');
     const setup = await (await fetch(`${base}/setup`)).text();
     assert.match(setup, /Family Dashboard setup/);
+    // 5.24: other websites can't read or change family data; the TV apps (Origin null / file://) still can
+    const acao = async (origin, init = {}) => { const r = await fetch(`${base}/api/dashboard`, { ...init, headers: { ...(init.headers || {}), Origin: origin } }); return [r.status, r.headers.get('access-control-allow-origin')]; };
+    assert.equal((await acao('https://foreign.example'))[1], null, 'a foreign site gets no CORS access');
+    assert.ok((await acao('null'))[1], 'the LG/Samsung apps keep CORS access');
+    assert.ok((await acao('file://'))[1], 'file:// TV apps keep CORS access');
+    assert.ok((await acao(base))[1], 'the server\'s own pages keep access');
+    const foreignPost = await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { Origin: 'https://foreign.example', 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(foreignPost.status, 403, 'a foreign site can\'t send changes');
+    const tunneled = await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { 'X-Forwarded-For': '203.0.113.5', 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(tunneled.status, 403, 'a request passed through a tunnel isn\'t treated as home');
+    const tvPage = await fetch(`${base}/tv`);
+    assert.equal(tvPage.headers.get('x-frame-options'), null, '/tv stays frameable for the TV apps');
+    assert.equal(tvPage.headers.get('strict-transport-security'), null, 'no HTTPS-only header on a LAN HTTP server');
+    assert.equal(tvPage.headers.get('x-content-type-options'), 'nosniff');
     const forbiddenSetup = await fetch(`${base}/setup/code.json`, { method: 'POST', headers: { Origin: 'https://foreign.example' } });
     assert.equal(forbiddenSetup.status, 403);
     const codeRes = await fetch(`${base}/setup/code.json`, { method: 'POST', headers: { Origin: base } });
@@ -253,8 +267,13 @@ await test('server starts and answers', async () => {
     const paired = await attempts.find(r => r.ok).json();
     assert.ok(paired.token);
     const refresh = await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: paired.deviceId }) });
-    assert.equal(refresh.status, 401, 'a device ID is never enough to mint a token');
-    assert.equal((await refresh.json()).token, undefined);
+    assert.equal(refresh.status, 200, 'a paired device can get its sign-in back at home (apps up to 2.12 depend on it)');
+    const unknown = await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: 'dev_0123456789abcdef' }) });
+    assert.equal(unknown.status, 404, 'a device not on the list gets nothing');
+    assert.equal((await unknown.json()).token, undefined);
+    const tries = [];
+    for (let i = 0; i < 10; i++) tries.push((await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: 'dev_0123456789abcdef' }) })).status);
+    assert.equal(tries.at(-1), 429, 'asking is limited per address');
 
     assert.match(setup, /Updates/);
     assert.match(setup, /Address reservation/, 'setup page explains keeping the address');

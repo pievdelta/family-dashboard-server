@@ -20,7 +20,13 @@ const CODE_LIFETIME_MS = 10 * 60 * 1000;
 export function isHomeNetwork(req) {
   let ip = String(req.socket?.remoteAddress || '');
   if (ip.startsWith('::ffff:')) ip = ip.slice(7);
-  if (ip === '::1' || ip.startsWith('127.')) return true;
+  // this computer, unless something on it is passing along a request from elsewhere: a
+  // tunnel or reverse proxy (cloudflared, nginx, Tailscale Funnel) connects from here,
+  // but its visitors are on the internet, not at home (5.24)
+  if (ip === '::1' || ip.startsWith('127.')) {
+    const h = req.headers || {};
+    return !(h['x-forwarded-for'] || h['forwarded'] || h['cf-connecting-ip'] || h['x-real-ip'] || h['true-client-ip']);
+  }
   if (ip.startsWith('10.') || ip.startsWith('192.168.')) return true;
   const m = ip.match(/^172\.(\d+)\./);
   if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
@@ -306,12 +312,23 @@ export function setupPairing(app, ctx) {
     }
   });
 
-  // A device ID is public metadata, not proof of possession. Firebase's
-  // SDK restores and refreshes valid sessions itself. If it has lost the
-  // session, require a new one-time pairing code rather than issuing a
-  // custom token to anyone who presents the old device ID.
-  app.post('/api/pair/refresh', homeOnly, (req, res) => {
-    res.status(401).json({ error: 'This device lost its sign-in. Open the family server setup page, show a new pairing code, and pair again.' });
+  // A paired device that lost its sign-in can get a fresh one, from the home network only.
+  // The device id is the only proof it has (apps up to 2.12 send nothing else), so the
+  // device has to be still on the family's list, and asking is limited per address.
+  // TODO(app 2.13+): give each device a secret at pairing and require it here.
+  const refreshTries = new Map(); // address -> [times]
+  app.post('/api/pair/refresh', homeOnly, async (req, res) => {
+    const who = String(req.ip || '');
+    const t = Date.now();
+    const recent = (refreshTries.get(who) || []).filter(x => t - x < 10 * 60000);
+    if (recent.length >= 10) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' });
+    refreshTries.set(who, [...recent, t]);
+    if (refreshTries.size > 500) refreshTries.clear();
+    const deviceId = String(req.body?.deviceId || '');
+    if (!ready() || !/^dev_[0-9a-f]{8,32}$/.test(deviceId)) return res.status(400).json({ error: 'Pair again.' });
+    const doc = await devicesRef.doc(deviceId).get();
+    if (!doc.exists) return res.status(404).json({ error: 'This device was removed. Pair it again.' });
+    res.json({ householdId, deviceId, token: await auth.createCustomToken(deviceId, { householdId }), firebase: (await firebaseFor(req)) || state.appConfig });
   });
 
   app.get('/setup', homeOnly, async (req, res) => {

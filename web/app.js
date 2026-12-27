@@ -142,7 +142,7 @@
     if (showPeople) {
       peopleEl.innerHTML = '<span class="label">Show</span>' +
         `<button class="chip" data-who="all" aria-pressed="${state.who === 'all'}">Everyone</button>` +
-        ps.map(p => `<button class="chip" data-who="${esc(p.id)}" aria-pressed="${state.who === p.id}"><i style="background:${p.color}"></i>${esc(p.name)}</button>`).join('');
+        ps.map(p => `<button class="chip" data-who="${esc(p.id)}" aria-pressed="${state.who === p.id}"><i style="background:${css(p.color)}"></i>${esc(p.name)}</button>`).join('');
     }
   }
 
@@ -684,7 +684,7 @@
     ov.hidden = false;
     const ps = mapPeople();
     ov.innerHTML = `<div class="fullmap"><div id="fullMap" class="map"></div><div class="head" id="fmHead"><span class="eyebrow">Map</span><b>Loading...</b></div><button class="close" data-close aria-label="Close">×</button>
-      ${ps.length > 1 ? `<div class="map-people">${ps.map(p => `<button data-mapwho="${esc(p.id)}" class="${p.id === who ? 'on' : ''}"><i style="background:${p.color}"></i>${esc(p.name)}</button>`).join('')}</div>` : ''}</div>`;
+      ${ps.length > 1 ? `<div class="map-people">${ps.map(p => `<button data-mapwho="${esc(p.id)}" class="${p.id === who ? 'on' : ''}"><i style="background:${css(p.color)}"></i>${esc(p.name)}</button>`).join('')}</div>` : ''}</div>`;
     state.mapWho = null;
     state.fullWho = who;
     const paint = async () => {

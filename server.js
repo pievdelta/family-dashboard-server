@@ -1,4 +1,5 @@
 import express from 'express';
+import helmet from 'helmet';
 import cors from 'cors';
 import admin from 'firebase-admin';
 import ical from 'node-ical';
@@ -41,14 +42,37 @@ if (fs.existsSync('./config.txt')) {
 
 const app = express();
 app.disable('x-powered-by');
-app.use((req, res, next) => {
-  res.set('X-Content-Type-Options', 'nosniff');
-  res.set('Referrer-Policy', 'no-referrer');
-  next();
-});
+// Security headers (5.24). Left off on purpose, because they'd break how families use it:
+//  - HTTPS-only (HSTS): the server is plain HTTP on the home network, at a local address.
+//  - frame blocking: the Samsung and LG TV apps show /tv inside a frame (setup and
+//    pairing pages still refuse frames, in request-security.js).
+//  - a content policy: the pages use inline scripts and pictures from the map and
+//    weather services; it's set where it's safe, below.
+app.use(helmet({
+  contentSecurityPolicy: false,
+  strictTransportSecurity: false,
+  xFrameOptions: false,
+  crossOriginEmbedderPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  crossOriginOpenerPolicy: { policy: 'same-origin' },
+  referrerPolicy: { policy: 'no-referrer' }
+}));
 // Before CORS or any setup route: reject cross-origin browser access.
 app.use(['/setup', '/api/pair'], protectLocalSetup);
-app.use(cors());
+// Which web pages may use the API from a browser (5.24): this server's own pages, and the
+// Samsung and LG TV apps (their pages are files, so browsers send "Origin: null"). The
+// phone apps and the Roku aren't browsers and send no Origin at all. Any other website
+// gets nothing, so a page someone opens on the home Wi-Fi can't read the family's day
+// or change anything.
+const sameOrigin = (req, origin) => { try { return new URL(origin).host === req.get('host'); } catch (e) { return false; } };
+const browserAllowed = (req) => { const o = req.get('origin'); return !o || o === 'null' || /^(file|app):\/\//.test(o) || sameOrigin(req, o); };
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && !browserAllowed(req)) {
+    return res.status(403).json({ error: 'Open the family server directly to do that.' });
+  }
+  next();
+});
+app.use(cors((req, cb) => cb(null, { origin: browserAllowed(req) })));
 app.use(express.json());
 
 // Nothing personal lives in this file. Who is in the family, where home is and

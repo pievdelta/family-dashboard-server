@@ -683,8 +683,8 @@
   // ---- 5.18: people, routines, Today's stops, the now-playing card ---------------------------------
   function people() {
     var p = arr(data && data.people);
-    if (p.length) return p.map(function (x) { return { id: String(x.memberId).toLowerCase(), name: x.name, kid: Boolean(x.kid), color: x.colorHex }; });
-    return arr(get(data || {}, 'transport.members', [])).map(function (m) { return { id: String(m.id).toLowerCase(), name: title(m.name), kid: false, color: m.colorHex }; });
+    if (p.length) return p.map(function (x) { return { id: String(x.memberId).toLowerCase(), name: x.name, kid: Boolean(x.kid), color: css(x.colorHex) }; });
+    return arr(get(data || {}, 'transport.members', [])).map(function (m) { return { id: String(m.id).toLowerCase(), name: title(m.name), kid: false, color: css(m.colorHex) }; });
   }
   function personName(id) { var p = people().filter(function (x) { return x.id === id; })[0]; return p ? title(p.name) : title(id); }
   function personColor(id) {

@@ -228,6 +228,7 @@ export function startAI({ root, settings = aiSettings(), context, ask = askAI, l
     const req = doc.data() || {};
     if (handled.has(doc.id)) return;
     handled.add(doc.id);
+    if (handled.size > 2000) handled.delete(handled.values().next().value); // only recent ones matter
     const fail = (msg) => doc.ref.set({ status: 'error', error: msg, finishedAt: Date.now() }, { merge: true });
     if (!settings.configured) return fail('No AI is connected. Add a key on the family server\'s setup page.');
     if (Date.now() - Number(req.createdAt || 0) > STALE_MS) return fail('This request waited too long. Try again.');
@@ -250,7 +251,7 @@ export function startAI({ root, settings = aiSettings(), context, ask = askAI, l
         });
         result = cleanMeals(await ask(settings, p.system, p.prompt), ctx.allergies || []);
       } else if (req.type === 'braindump') {
-        const p = brainDumpPrompt({ ...ctx, kids: ctx.kids.map(k => k.name), text: req.input?.text });
+        const p = brainDumpPrompt({ ...ctx, kids: ctx.kids.map(k => k.name), text: clip(req.input?.text, 4000) });
         result = cleanBrainDump(await ask(settings, p.system, p.prompt));
       } else {
         throw new Error('This server doesn\'t know that kind of AI request. Update it from the setup page.');

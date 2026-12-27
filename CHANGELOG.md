@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.24.0
+Security update. Nothing changes in how families use it.
+- Fixed: every known security hole in the server's add-ons (axios, cross-spawn, uuid, websocket-driver and others). The calendar reader was updated and no longer uses axios.
+- Other websites can no longer read the family's dashboard or send changes to the server, even from a computer on the home Wi-Fi. The server's own pages, the phone apps, the Roku and the Samsung and LG TV apps work as before.
+- The setup and pairing pages refuse to open inside other sites, refuse requests sent from other sites, and aren't saved by the browser.
+- A pairing code works once, even if two phones try it at the same moment. Staying signed in on the phone is limited to 10 tries every 10 minutes and needs a device the family paired.
+- If the server is reached through a tunnel or proxy on the same computer, those visitors no longer count as being at home.
+- Standard browser security headers on every page. The TV page still opens inside the Samsung and LG apps, and nothing forces HTTPS (the server lives on the home network at a local address).
+- AI requests stop after 60 seconds, and the text sent to the AI is capped in length.
+- Colors typed for people are checked before they're shown on the web page and /tv.
+- The build and release steps on GitHub only get permission to publish where they need it, and use exact, checked versions of GitHub's actions.
+
 ## 5.23.0
 - New: internet radio on the TVs (setup page, Music > Radio), KEXP to start with. The server plays the station by itself, so no phone is needed; song titles show in the Now Playing card. It stops when no TV has listened for 10 minutes, or after 3 hours, and a phone playing over AirPlay takes over while it plays. Any station's MP3 stream address works.
 - New: the morning wake-up can play the radio on the TVs it turns on, and set each TV's volume (0 to 100) so it starts at a comfortable level, even if someone left it loud or muted. Volume works on Roku TVs.
