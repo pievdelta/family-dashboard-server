@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.24.1
+- Fixed: saving anything on the setup page (like the morning wake-up or the radio) showed "Open the family server directly to use setup or pairing." since 5.24.0.
+- The Samsung and LG TV apps can still find the server, but a web page with no real address (a sandboxed frame, a file) can no longer read the family's data.
+
 ## 5.24.0
 Security update. Nothing changes in how families use it.
 - Fixed: every known security hole in the server's add-ons (axios, cross-spawn, uuid, websocket-driver and others). The calendar reader was updated and no longer uses axios.

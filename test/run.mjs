@@ -244,8 +244,11 @@ await test('server starts and answers', async () => {
     // 5.24: other websites can't read or change family data; the TV apps (Origin null / file://) still can
     const acao = async (origin, init = {}) => { const r = await fetch(`${base}/api/dashboard`, { ...init, headers: { ...(init.headers || {}), Origin: origin } }); return [r.status, r.headers.get('access-control-allow-origin')]; };
     assert.equal((await acao('https://foreign.example'))[1], null, 'a foreign site gets no CORS access');
-    assert.ok((await acao('null'))[1], 'the LG/Samsung apps keep CORS access');
-    assert.ok((await acao('file://'))[1], 'file:// TV apps keep CORS access');
+    assert.equal((await acao('null'))[1], null, 'a page with no real origin can\'t read family data');
+    for (const o of ['null', 'file://']) {
+      const h = await fetch(`${base}/api/hello`, { headers: { Origin: o } });
+      assert.ok(h.headers.get('access-control-allow-origin'), `the TV apps (${o}) can still find the server`);
+    }
     assert.ok((await acao(base))[1], 'the server\'s own pages keep access');
     const foreignPost = await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { Origin: 'https://foreign.example', 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(foreignPost.status, 403, 'a foreign site can\'t send changes');
@@ -255,6 +258,10 @@ await test('server starts and answers', async () => {
     assert.equal(tvPage.headers.get('x-frame-options'), null, '/tv stays frameable for the TV apps');
     assert.equal(tvPage.headers.get('strict-transport-security'), null, 'no HTTPS-only header on a LAN HTTP server');
     assert.equal(tvPage.headers.get('x-content-type-options'), 'nosniff');
+    // no-referrer would make browsers send "Origin: null" on the setup page's own form saves (5.24.1)
+    assert.equal(tvPage.headers.get('referrer-policy'), 'same-origin');
+    const setupSave = await fetch(`${base}/setup/radio`, { method: 'POST', redirect: 'manual', headers: { Origin: base, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'action=save&radioName=KEXP&radioUrl=https%3A%2F%2Fkexp-mp3-128.streamguys1.com%2Fkexp128.mp3' });
+    assert.notEqual(setupSave.status, 403, 'a setup form save from the setup page works');
     const forbiddenSetup = await fetch(`${base}/setup/code.json`, { method: 'POST', headers: { Origin: 'https://foreign.example' } });
     assert.equal(forbiddenSetup.status, 403);
     const codeRes = await fetch(`${base}/setup/code.json`, { method: 'POST', headers: { Origin: base } });

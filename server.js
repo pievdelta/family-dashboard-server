@@ -55,7 +55,9 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   crossOriginOpenerPolicy: { policy: 'same-origin' },
-  referrerPolicy: { policy: 'no-referrer' }
+  // same-origin, not no-referrer: with no-referrer browsers label the setup page's own
+  // form saves "Origin: null", and the setup guard refuses them (fixed in 5.24.1)
+  referrerPolicy: { policy: 'same-origin' }
 }));
 // Before CORS or any setup route: reject cross-origin browser access.
 app.use(['/setup', '/api/pair'], protectLocalSetup);
@@ -65,7 +67,15 @@ app.use(['/setup', '/api/pair'], protectLocalSetup);
 // gets nothing, so a page someone opens on the home Wi-Fi can't read the family's day
 // or change anything.
 const sameOrigin = (req, origin) => { try { return new URL(origin).host === req.get('host'); } catch (e) { return false; } };
-const browserAllowed = (req) => { const o = req.get('origin'); return !o || o === 'null' || /^(file|app):\/\//.test(o) || sameOrigin(req, o); };
+// The TV apps only ask "are you a family server?" (/api/hello), so a page with no real
+// origin gets that one answer and nothing else (5.24.1).
+const tvAppOrigin = (o) => o === 'null' || /^(file|app):\/\//.test(o);
+const browserAllowed = (req) => {
+  const o = req.get('origin');
+  if (!o) return true;
+  if (tvAppOrigin(o)) return req.method === 'GET' && req.originalUrl.split('?')[0] === '/api/hello';
+  return sameOrigin(req, o);
+};
 app.use('/api', (req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && !browserAllowed(req)) {
     return res.status(403).json({ error: 'Open the family server directly to do that.' });
