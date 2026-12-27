@@ -59,8 +59,23 @@ function writeState(state) {
   fs.writeFileSync(`${file}.tmp`, JSON.stringify(state, null, 2) + '\n');
   fs.renameSync(`${file}.tmp`, file);
 }
-const versionDir = (v) => path.join(home, 'versions', String(v || ''));
-const hasVersion = (v) => Boolean(v) && fs.existsSync(path.join(versionDir(v), 'server.js'));
+// Only release versions installed by the updater/installer may be selected.
+// Reject traversal, absolute paths and symlinks even if current.json is edited.
+function versionDir(v) {
+  if (typeof v !== 'string' || !/^\d+\.\d+\.\d+$/.test(v)) return null;
+  const base = path.resolve(home, 'versions');
+  const dir = path.resolve(base, v);
+  try {
+    if (path.dirname(dir) !== base || !fs.lstatSync(dir).isDirectory()) return null;
+    return dir;
+  } catch { return null; }
+}
+function hasVersion(v) {
+  const dir = versionDir(v);
+  if (!dir) return false;
+  try { return fs.lstatSync(path.join(dir, 'server.js')).isFile(); }
+  catch { return false; }
+}
 function newestVersion() {
   const list = fs.readdirSync(path.join(home, 'versions')).filter(hasVersion);
   const key = (v) => v.split('.').map(n => String(parseInt(n, 10) || 0).padStart(6, '0')).join('.');
@@ -99,19 +114,20 @@ function rollBack(state) {
 
 function markHealthy() {
   const state = readState();
-  if (!state.pending) return;
+  if (!state.pending || !hasVersion(state.version)) return;
   const v = state.version;
   writeState({ ...state, pending: false, startedTries: 0, message: `Updated to ${v}.` });
   say(`Version ${v} is running fine.`);
   // keep only this version and the one before it
   for (const d of fs.readdirSync(path.join(home, 'versions'))) {
-    if (d !== v && d !== state.previous) fs.rmSync(versionDir(d), { recursive: true, force: true });
+    const dir = versionDir(d);
+    if (dir && d !== v && d !== state.previous) fs.rmSync(dir, { recursive: true, force: true });
   }
   // newer launcher? it takes over the next time the computer starts the server
   try {
     const fresh = path.join(versionDir(v), 'launcher.js');
     const mine = path.join(home, 'launcher.js');
-    if (fs.existsSync(fresh) && fs.readFileSync(fresh, 'utf8') !== fs.readFileSync(mine, 'utf8')) fs.copyFileSync(fresh, mine);
+    if (fs.lstatSync(fresh).isFile() && fs.readFileSync(fresh, 'utf8') !== fs.readFileSync(mine, 'utf8')) fs.copyFileSync(fresh, mine);
   } catch (e) {}
 }
 
