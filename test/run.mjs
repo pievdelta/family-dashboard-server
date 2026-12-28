@@ -1,6 +1,7 @@
 // npm test: quick checks that need no Firebase, calendar or internet.
 //   1. the updater's version and checksum helpers
 //   2. the server starts (with a stand-in for Firebase) and its main pages answer
+import './allergy-export.mjs';
 import assert from 'assert/strict';
 import { spawn } from 'child_process';
 import fs from 'fs';
@@ -239,6 +240,15 @@ await test('server starts and answers', async () => {
     const dash = await (await fetch(`${base}/api/dashboard`)).json();
     assert.ok(Array.isArray(dash.chores), 'dashboard has chores');
     assert.ok(dash.weather !== undefined, 'dashboard has weather');
+    const exportPage = await fetch(base + '/setup/allergycompass');
+    assert.equal(exportPage.status, 200);
+    assert.equal(exportPage.headers.get('cache-control'), 'no-store');
+    assert.equal(exportPage.headers.get('x-frame-options'), 'DENY');
+    assert.match(await exportPage.text(), /Export to AllergyCompass/);
+    const blockedExport = await fetch(base + '/setup/allergycompass', {
+      method: 'POST', headers: { Origin: 'https://foreign.example' }, body: new URLSearchParams({ action: 'download', id: 'a' })
+    });
+    assert.equal(blockedExport.status, 403);
     const setup = await (await fetch(`${base}/setup`)).text();
     assert.match(setup, /Family Dashboard setup/);
     // 5.24: other websites can't read or change family data; the TV apps (Origin null / file://) still can
