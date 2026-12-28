@@ -28,6 +28,7 @@ import { setupRoutines } from './setup-routines.js';
 import { setupCalendars } from './setup-calendars.js';
 import { card } from './setup-ui.js';
 import { moonInfo } from './moon.js';
+import { setupAllergyExport } from './allergy-export.js';
 import { protectLocalSetup } from './request-security.js';
 import { buildRoutines, needsApproval, nextStreak, isRoutineChore } from './routines.js';
 
@@ -2299,6 +2300,11 @@ const setupSections = setupExtras(app, {
   },
   updater, dataDir: process.cwd(), requestRestart, aiState: () => aiStatus, homeAssistant, displays, automations, music, flights,
   parents: () => liveData.users.filter(u => String(u.role || '').toUpperCase() === 'PARENT' && u.name).map(u => ({ id: u.id, name: u.name }))
+});
+
+setupAllergyExport(app, {
+  homeOnly, port: PORT, users: () => liveData.users,
+  form: express.urlencoded({ extended: false, limit: '32kb', parameterLimit: 65 })
 });
 
 setupPairing(app, {
