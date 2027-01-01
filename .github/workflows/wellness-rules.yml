@@ -1,0 +1,35 @@
+name: Wellness Firestore security rules
+on:
+  pull_request:
+    paths:
+      - firestore.rules
+      - test/wellness-rules.mjs
+      - .github/workflows/wellness-rules.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test rules in disposable emulator
+        env:
+          WELL_RULES: ${{ github.workspace }}/firestore.rules
+        run: |
+          mkdir -p "$RUNNER_TEMP/rules-test"
+          cp test/wellness-rules.mjs "$RUNNER_TEMP/rules-test/"
+          cp firestore.rules "$RUNNER_TEMP/rules-test/"
+          cd "$RUNNER_TEMP/rules-test"
+          printf '%s\n' '{"private":true,"type":"module"}' > package.json
+          printf '%s\n' '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"port":8080},"ui":{"enabled":false}}}' > firebase.json
+          npm install --no-audit --no-fund --no-package-lock firebase@11.10.0 @firebase/rules-unit-testing@4.0.1 firebase-tools@14.8.0
+          ./node_modules/.bin/firebase emulators:exec --only firestore --project demo-wellness 'node wellness-rules.mjs'

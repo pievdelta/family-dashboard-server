@@ -2311,6 +2311,7 @@ setupPairing(app, {
   projectId: firebaseProjectId,
   credential: firebaseCredential,
   appPackage: APP_PACKAGE,
+  people: () => peopleList(),
   port: PORT,
   version: SERVER_VERSION,
   rulesSource: fs.readFileSync(new URL('./firestore.rules', import.meta.url), 'utf8')

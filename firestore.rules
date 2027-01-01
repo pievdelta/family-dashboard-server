@@ -1,38 +1,69 @@
 rules_version = '2';
 
-// Family Dashboard 5.0
-// The server publishes these rules for you from its setup page.
-//
-// Phones and tablets get in only by pairing with the family's server, which
-// gives each one its own sign-in. Removing a device (from the app or the setup
-// page) deletes its record here, and that locks it out at once.
-// The server itself uses the Admin key and is not limited by these rules.
-
 service cloud.firestore {
   match /databases/{database}/documents {
-
+    function device(hid) {
+      return /databases/$(database)/documents/households/$(hid)/devices/$(request.auth.uid);
+    }
     function pairedTo(hid) {
       return request.auth != null
         && request.auth.token.householdId == hid
-        && exists(/databases/$(database)/documents/households/$(hid)/devices/$(request.auth.uid));
+        && exists(device(hid));
     }
-
+    function dashboardDevice(hid) {
+      return pairedTo(hid)
+        && request.auth.token.get('integration', '') == ''
+        && get(device(hid)).data.get('integration', '') == '';
+    }
+    function wellnessMember(hid, mid) {
+      return pairedTo(hid)
+        && request.auth.token.get('integration', '') == 'wellness'
+        && get(device(hid)).data.get('integration', '') == 'wellness'
+        && mid in get(device(hid)).data.members
+        && exists(/databases/$(database)/documents/households/$(hid)/wellnessMembers/$(mid));
+    }
+    function validPlan(d) {
+      return d.track in ['TREADMILL','MICROFORMER','STRENGTH','MINDFULNESS']
+        && d.energy in ['GENTLE','MODERATE','ENERGETIC']
+        && d.equipment in ['BODYWEIGHT','DUMBBELLS']
+        && d.sound in ['SILENCE','WHITE_NOISE','SOFT_NOISE','DEEP_NOISE']
+        && d.practice in ['TIMER','BREATH_AWARENESS','BODY_SCAN','GRATITUDE']
+        && d.voice is bool && d.minutes is int
+        && ((d.track == 'MINDFULNESS' && d.minutes >= 1 && d.minutes <= 180)
+          || (d.track != 'MINDFULNESS' && d.minutes >= 5 && d.minutes <= 60))
+        && d.bell is int && d.bell >= 0 && d.bell <= 60;
+    }
+    function identity(d, mid, id) {
+      return id.matches('[A-Za-z0-9:_-]{1,128}') && d.id == id && d.person == 'fd:' + mid;
+    }
+    function validSession(d,mid,id) {
+      return d.keys().hasOnly(['id','person','track','energy','equipment','minutes','bell','sound','voice','practice','at','day','source','label','syncedAt'])
+        && identity(d,mid,id) && validPlan(d)
+        && d.syncedAt is timestamp && d.syncedAt == request.time
+        && d.at is int && d.at > 0 && d.at <= 253402300799999
+        && d.day is string && d.day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && ((!('source' in d) && !('label' in d))
+          || (d.source == 'MANUAL' && d.label is string && d.label.size() > 0 && d.label.size() <= 150));
+    }
     match /households/{hid} {
-      allow read, update: if pairedTo(hid);
-
-      // the list of paired devices: anyone in the family can see it and remove one
+      allow read, update: if dashboardDevice(hid);
       match /devices/{deviceId} {
-        allow read, delete: if pairedTo(hid);
+        allow read, delete: if dashboardDevice(hid);
       }
-
-      // new keys and calendar links: devices can hand them in, nobody can read them back
       match /private/{docId} {
-        allow create, update: if pairedTo(hid);
+        allow create, update: if dashboardDevice(hid);
       }
-
-      // people, chores, ledger, todos, config
+      // Existing dashboard functionality, without leaking the reserved wellness scope.
       match /{collection}/{docId} {
-        allow read, write: if pairedTo(hid) && collection != 'devices' && collection != 'private';
+        allow read, write: if dashboardDevice(hid) && !(collection in ['devices','private','wellnessMembers']);
+      }
+      match /wellnessMembers/{mid} {
+        allow get: if wellnessMember(hid,mid);
+        match /sessions/{sid} {
+          allow read: if wellnessMember(hid,mid);
+          allow create: if wellnessMember(hid,mid) && validSession(request.resource.data,mid,sid);
+          // Session records are immutable; retrying a create cannot overwrite history.
+        }
       }
     }
   }

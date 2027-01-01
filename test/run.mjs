@@ -15,6 +15,8 @@ async function test(name, fn) {
   try { await fn(); console.log(`ok    ${name}`); } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${e.message}`); }
 }
 
+await test('scoped wellness pairing', async () => { await import('./wellness.mjs'); });
+
 await test('security boundaries: setup origin, version selection, AI deadline', async () => {
   await (await import('./security-boundaries.mjs')).checkSecurity();
 });
@@ -274,13 +276,13 @@ await test('server starts and answers', async () => {
     const paired = await attempts.find(r => r.ok).json();
     assert.ok(paired.token);
     const refresh = await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: paired.deviceId }) });
-    assert.equal(refresh.status, 200, 'a paired device can get its sign-in back at home (apps up to 2.12 depend on it)');
+    assert.equal(refresh.status, 401, 'a device ID is not a credential; pair again');
     const unknown = await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: 'dev_0123456789abcdef' }) });
-    assert.equal(unknown.status, 404, 'a device not on the list gets nothing');
+    assert.equal(unknown.status, 401, 'unknown device gets no token too');
     assert.equal((await unknown.json()).token, undefined);
     const tries = [];
     for (let i = 0; i < 10; i++) tries.push((await fetch(`${base}/api/pair/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: 'dev_0123456789abcdef' }) })).status);
-    assert.equal(tries.at(-1), 429, 'asking is limited per address');
+    assert.ok(tries.every(status => status === 401), 'repeated requests never mint a token');
 
     assert.match(setup, /Updates/);
     assert.match(setup, /Address reservation/, 'setup page explains keeping the address');

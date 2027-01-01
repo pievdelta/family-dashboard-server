@@ -125,3 +125,12 @@ Questions about privacy: open an issue at
 https://github.com/pievdelta/family-dashboard-server/issues
 
 GitHub issues are public. Do not include personal information, children's details, private calendar links, tokens or credentials in an issue.
+
+### Optional Well Every Day integration (experimental)
+If the household administrator authorizes a Well Every Day device, selected members'
+names, stable IDs and completed meditation/workout records can be stored in that
+household's existing Firebase project. The records are accessible to devices explicitly
+authorized for those members. An unlocked shared treadmill is not an individual privacy
+boundary. Remove its pairing to revoke future cloud access; already downloaded local
+data may remain. Wellness records are not used by Family Dashboard's AI context.
+The integration is optional and is not a developer-operated database.

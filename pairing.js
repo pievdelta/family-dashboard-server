@@ -10,6 +10,7 @@ import os from 'os';
 import QRCode from 'qrcode';
 import { card, appsCard, SETUP_CSS, SETUP_JS } from './setup-ui.js';
 import express from 'express';
+import { setupWellness } from './wellness.js';
 
 const APP_CONFIG_FILE = './firebase-app.json';
 const IOS_CONFIG_FILE = './firebase-app-ios.json';   // the same for iPhones and iPads (5.15+)
@@ -123,7 +124,7 @@ async function fetchAppConfig({ credential, projectId, appPackage }) {
   let apps = (await call(`${base}/androidApps?pageSize=100`)).apps || [];
   let mine = apps.find(a => a.packageName === appPackage);
   if (!mine) {
-    let op = await call(`${base}/androidApps`, { method: 'POST', body: JSON.stringify({ packageName: appPackage, displayName: 'Family Dashboard' }) });
+    let op = await call(`${base}/androidApps`, { method: 'POST', body: JSON.stringify({ packageName: appPackage, displayName: appPackage.startsWith('com.csstechai.wellness') ? 'Well Every Day' : 'Family Dashboard' }) });
     for (let i = 0; i < 20 && !op.done; i++) {
       await new Promise(r => setTimeout(r, 1500));
       op = await call(`https://firebase.googleapis.com/v1beta1/${op.name}`);
@@ -312,23 +313,18 @@ export function setupPairing(app, ctx) {
     }
   });
 
-  // A paired device that lost its sign-in can get a fresh one, from the home network only.
-  // The device id is the only proof it has (apps up to 2.12 send nothing else), so the
-  // device has to be still on the family's list, and asking is limited per address.
-  // TODO(app 2.13+): give each device a secret at pairing and require it here.
-  const refreshTries = new Map(); // address -> [times]
-  app.post('/api/pair/refresh', homeOnly, async (req, res) => {
-    const who = String(req.ip || '');
-    const t = Date.now();
-    const recent = (refreshTries.get(who) || []).filter(x => t - x < 10 * 60000);
-    if (recent.length >= 10) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' });
-    refreshTries.set(who, [...recent, t]);
-    if (refreshTries.size > 500) refreshTries.clear();
-    const deviceId = String(req.body?.deviceId || '');
-    if (!ready() || !/^dev_[0-9a-f]{8,32}$/.test(deviceId)) return res.status(400).json({ error: 'Pair again.' });
-    const doc = await devicesRef.doc(deviceId).get();
-    if (!doc.exists) return res.status(404).json({ error: 'This device was removed. Pair it again.' });
-    res.json({ householdId, deviceId, token: await auth.createCustomToken(deviceId, { householdId }), firebase: (await firebaseFor(req)) || state.appConfig });
+  // Firebase refresh credentials are the proof of identity. A public device id
+  // alone is never enough to re-issue credentials; old clients must pair again.
+  app.post('/api/pair/refresh', homeOnly, (req, res) => {
+    res.status(401).json({ error: 'Sign-in cannot be restored using a device ID. Pair again.' });
+  });
+
+  setupWellness(app, {
+    db, auth, rules, householdId, projectId, rulesSource, people: ctx.people,
+    homeOnly, form: express_text_guard, serverUrl: () => lanAddress(port),
+    fetchConfig: async (pkg, supplied) => supplied
+      ? parseGoogleServices(supplied, pkg)
+      : fetchAppConfig({ credential, projectId, appPackage: pkg })
   });
 
   app.get('/setup', homeOnly, async (req, res) => {
@@ -515,6 +511,7 @@ function setupPage({ state, devices, pairing, qr, serverUrl, ready, projectId, h
   const setupSteps = parts.splice(0);
   const setupDone = Boolean(db) && setupSteps.every(x => !x.includes('class="card attention'));
   const top = [apps];
+  if (ready) top.push(step('wellness', null, 'Well Every Day', '<p>Connect a phone or shared treadmill with access to selected household members.</p><p><a href="/setup/wellness">Configure wellness integration</a></p>'));
   if (ready) {
     top.push(step('pair', null, 'Pair a phone or tablet', pairing
       ? `<div class="pair"><img src="${qr}" alt="Pairing QR code"><div><p>In the app, choose <b>Connect to your family dashboard</b> and scan this code, or type:</p>

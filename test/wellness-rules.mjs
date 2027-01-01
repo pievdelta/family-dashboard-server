@@ -1,0 +1,52 @@
+// Run against an isolated Firestore emulator, never a real Firebase project.
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
+import {doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,serverTimestamp} from 'firebase/firestore';
+const projectId='demo-wellness';
+const env=await initializeTestEnvironment({projectId,firestore:{rules:readFileSync(process.env.WELL_RULES,'utf8')}});
+try {
+ await env.clearFirestore();
+ await env.withSecurityRulesDisabled(async context=>{
+   const db=context.firestore();
+   for(const [p,d] of Object.entries({
+     'households/family':{name:'Test household'},
+     'households/family/devices/core':{name:'Core'},
+     'households/family/devices/phone':{name:'Phone',integration:'wellness',members:['alex']},
+     'households/family/devices/console':{name:'Console',integration:'wellness',members:['alex','mira']},
+     'households/family/wellnessMembers/alex':{id:'alex',name:'Alex'},
+     'households/family/wellnessMembers/mira':{id:'mira',name:'Mira'},
+     'households/family/chores/example':{title:'Test'},
+     'households/another/wellnessMembers/alex':{id:'alex',name:'Other'},
+   })) await setDoc(doc(db,p),d);
+ });
+ const core=env.authenticatedContext('core',{householdId:'family'}).firestore();
+ const phone=env.authenticatedContext('phone',{householdId:'family',integration:'wellness'}).firestore();
+ const console=env.authenticatedContext('console',{householdId:'family',integration:'wellness'}).firestore();
+ const wrong=env.authenticatedContext('phone',{householdId:'family'}).firestore();
+ const anonymous=env.unauthenticatedContext().firestore();
+ const base='households/family/wellnessMembers/';
+ const session={id:'session-a',person:'fd:alex',track:'MINDFULNESS',energy:'GENTLE',equipment:'BODYWEIGHT',minutes:10,bell:0,sound:'SILENCE',voice:false,practice:'TIMER',at:1730000000000,day:'2024-10-27',syncedAt:serverTimestamp()};
+ await assertSucceeds(getDoc(doc(core,'households/family/chores/example')));
+ await assertFails(getDoc(doc(phone,'households/family/chores/example')));
+ await assertFails(getDoc(doc(wrong,'households/family/chores/example')));
+ await assertFails(getDoc(doc(phone,'households/family/config/dashboard')));
+ await assertFails(getDocs(collection(phone,'households/family/devices')));
+ await assertFails(getDoc(doc(phone,'households/another/wellnessMembers/alex')));
+ await assertFails(getDoc(doc(anonymous,base+'alex')));
+ await assertFails(getDoc(doc(core,base+'alex')));
+ await assertSucceeds(getDoc(doc(phone,base+'alex')));
+ await assertFails(getDoc(doc(phone,base+'mira')));
+ await assertSucceeds(getDoc(doc(console,base+'mira')));
+ await assertFails(setDoc(doc(phone,base+'mira/sessions/session-a'),{...session,person:'fd:mira'}));
+ await assertSucceeds(setDoc(doc(phone,base+'alex/sessions/session-a'),session));
+ const snap=await assertSucceeds(getDoc(doc(console,base+'alex/sessions/session-a')));
+ assert.equal(snap.data().minutes,10);
+ await assertSucceeds(getDocs(collection(console,base+'alex/sessions')));
+ await assertFails(updateDoc(doc(console,base+'alex/sessions/session-a'),{minutes:99}));
+ await assertFails(deleteDoc(doc(console,base+'alex/sessions/session-a')));
+ await assertFails(setDoc(doc(phone,base+'alex/sessions/invalid'),{...session,id:'invalid',minutes:999}));
+ await assertSucceeds(deleteDoc(doc(core,'households/family/devices/phone')));
+ await assertFails(getDoc(doc(phone,base+'alex/sessions/session-a')));
+ console.log('Live Firestore rules: scoped reads, valid create, immutable session, cross-household denial, revocation passed');
+} finally {await env.cleanup();}
