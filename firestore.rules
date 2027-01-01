@@ -46,6 +46,18 @@ service cloud.firestore {
         && ((!('source' in d) && !('label' in d))
           || (d.source == 'MANUAL' && d.label is string && d.label.size() > 0 && d.label.size() <= 150));
     }
+    function rank(status) {
+      return status == 'COMPLETED' ? 4 : status == 'CANCELED' ? 3 :
+        status == 'LATE' ? 2 : status == 'MISSED' ? 1 : 0;
+    }
+    function validBooking(d,mid,id) {
+      return d.keys().hasOnly(['id','person','track','energy','equipment','minutes','bell','sound','voice','practice','start','end','status','shareDashboard','syncedAt'])
+        && identity(d,mid,id) && validPlan(d)
+        && d.start is int && d.start > 0 && d.start <= 253402300799999
+        && d.end is int && d.end == d.start + d.minutes * 60000
+        && d.status in ['BOOKED','COMPLETED','CANCELED','LATE','MISSED']
+        && d.shareDashboard is bool && d.syncedAt is timestamp && d.syncedAt == request.time;
+    }
     match /households/{hid} {
       allow read, update: if dashboardDevice(hid);
       match /devices/{deviceId} {
@@ -64,6 +76,13 @@ service cloud.firestore {
           allow read: if wellnessMember(hid,mid);
           allow create: if wellnessMember(hid,mid) && validSession(request.resource.data,mid,sid);
           // Session records are immutable; retrying a create cannot overwrite history.
+        }
+        match /bookings/{bid} {
+          allow read: if wellnessMember(hid,mid);
+          allow create: if wellnessMember(hid,mid) && validBooking(request.resource.data,mid,bid);
+          allow update: if wellnessMember(hid,mid) && validBooking(request.resource.data,mid,bid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','syncedAt'])
+            && rank(request.resource.data.status) > rank(resource.data.status);
         }
       }
     }

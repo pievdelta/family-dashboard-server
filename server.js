@@ -15,6 +15,7 @@ import { buildTaskEvents, tidyOldData } from './tasks.js';
 import { buildFullMap } from './map-full.js';
 import { startDiscovery } from './discovery.js';
 import { setupPairing, isHomeNetwork, lanAddress, homeOnly } from './pairing.js';
+import { startWellnessCalendar, wellnessEvents } from './wellness.js';
 import { startCloudConfig, setCalendarPeople, personCalendarKeys } from './cloud-config.js';
 import { createUpdater } from './updater.js';
 import { setupExtras } from './setup-extras.js';
@@ -1133,6 +1134,7 @@ function matchEventToCategories(title, description, location, sourceType, catego
   return group(FAMILY_MEMBERS, FAMILY_NAME);
 }
 
+let wellnessCalendar = null;
 function buildCalendarPayloadFromCache(users = [], overviewMem = 'all') {
   const categories = buildPersonCategories();
   const now = new Date();
@@ -1149,10 +1151,11 @@ function buildCalendarPayloadFromCache(users = [], overviewMem = 'all') {
     routinesOnCalendar: liveData.household?.routinesOnCalendar !== false
   }) : [];
 
-  for (const rawEv of [...cachedExpandedEvents, ...taskEvents]) {
+  for (const rawEv of [...cachedExpandedEvents, ...taskEvents, ...wellnessEvents(wellnessCalendar?.rows() || [], TASK_FMT, now)]) {
     let matched;
     if (rawEv.kind) {
       const cat = rawEv.memberKey && categories.find(c => c.id === rawEv.memberKey);
+      if(rawEv.kind === 'wellness' && !cat) continue;
       matched = cat
         ? { primary: cat, memberKeys: [cat.id], displayBadge: cat.name, colorHex: cat.colorHex, enabled: cat.enabled }
         : { primary: { id: 'family' }, memberKeys: FAMILY_MEMBERS.map(m => m.id), displayBadge: FAMILY_NAME, colorHex: FAMILY_COLOR, enabled: true };
@@ -2475,6 +2478,7 @@ async function startFamilyCloud() {
       requestRestart
     });
     startHealthReports(root);
+    wellnessCalendar = startWellnessCalendar(root, () => console.warn("[Wellness] Calendar listener unavailable."));
     startAgendaSync(root);
     startTidy(root);
     displays.attachCloud(root);
@@ -2561,7 +2565,7 @@ function buildAgenda() {
     who: e.calendarName || '',
     color: e.colorHex || '',
     location: e.location || '',
-    kind: e.kind || null
+    kind: e.kind === "wellness" ? null : e.kind || null
   });
   const days = [];
   // 5.19.6: apps before 2.12 crash at launch when two events on one day share a start time

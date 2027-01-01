@@ -128,9 +128,11 @@ GitHub issues are public. Do not include personal information, children's detail
 
 ### Optional Well Every Day integration (experimental)
 If the household administrator authorizes a Well Every Day device, selected members'
-names, stable IDs and completed meditation/workout records can be stored in that
+names, stable IDs and completed meditation/workout records and scheduled classes can be stored in that
 household's existing Firebase project. The records are accessible to devices explicitly
 authorized for those members. An unlocked shared treadmill is not an individual privacy
 boundary. Remove its pairing to revoke future cloud access; already downloaded local
 data may remain. Wellness records are not used by Family Dashboard's AI context.
 The integration is optional and is not a developer-operated database.
+
+A scheduled class appears on the household calendar only when the user chooses to share its name and time.

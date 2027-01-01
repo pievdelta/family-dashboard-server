@@ -46,6 +46,17 @@ try {
  await assertFails(updateDoc(doc(treadmill,base+'alex/sessions/session-a'),{minutes:99}));
  await assertFails(deleteDoc(doc(treadmill,base+'alex/sessions/session-a')));
  await assertFails(setDoc(doc(phone,base+'alex/sessions/invalid'),{...session,id:'invalid',minutes:999}));
+ const booking={id:'booking-a',person:'fd:alex',track:'STRENGTH',energy:'GENTLE',equipment:'BODYWEIGHT',minutes:10,bell:0,sound:'SILENCE',voice:false,practice:'TIMER',start:1730000000000,end:1730000600000,status:'BOOKED',shareDashboard:true,syncedAt:serverTimestamp()};
+ const bookingDoc=base+'alex/bookings/booking-a';
+ await assertSucceeds(setDoc(doc(phone,bookingDoc),booking));
+ await assertSucceeds(getDoc(doc(treadmill,bookingDoc)));
+ await assertFails(getDoc(doc(core,bookingDoc)));
+ await assertFails(updateDoc(doc(treadmill,bookingDoc),{end:1730000700000,syncedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(treadmill,bookingDoc),{shareDashboard:false,syncedAt:serverTimestamp()}));
+ await assertSucceeds(updateDoc(doc(treadmill,bookingDoc),{status:'MISSED',syncedAt:serverTimestamp()}));
+ await assertSucceeds(updateDoc(doc(phone,bookingDoc),{status:'COMPLETED',syncedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(treadmill,bookingDoc),{status:'BOOKED',syncedAt:serverTimestamp()}));
+ await assertFails(deleteDoc(doc(treadmill,bookingDoc)));
  await env.withSecurityRulesDisabled(async c=>updateDoc(doc(c.firestore(),base+'mira'),{active:false}));
  await assertFails(getDoc(doc(treadmill,base+'mira')));
  await assertSucceeds(deleteDoc(doc(core,'households/family/devices/phone')));

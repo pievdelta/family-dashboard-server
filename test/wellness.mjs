@@ -1,7 +1,7 @@
 // Test registration scope, one-time proof, and authenticated response with fictional data.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { setupWellness, pairProof, cleanRoster } from '../wellness.js';
+import { setupWellness, pairProof, cleanRoster, wellnessEvents } from '../wellness.js';
 const routes=new Map(), writes=new Map(), claims=[];
 const app={get:(p,...h)=>routes.set('GET '+p,h.at(-1)),post:(p,...h)=>routes.set('POST '+p,h.at(-1))};
 const ref = p => ({collection:n=>ref(p+'/'+n),doc:n=>ref(p+'/'+n),set:async v=>writes.set(p,v),delete:async()=>writes.delete(p)});
@@ -33,3 +33,9 @@ assert.equal((await call('POST','/api/pair/wellness',{package:pkg,proof:pairProo
 const expired=(await call('POST','/setup/wellness/code',{package:pkg,members:'mira'})).value.match(/<code>([a-f0-9]{64})<\/code>/)[1];
 time+=600000;assert.equal((await call('POST','/api/pair/wellness',{package:pkg,proof:pairProof(expired,pkg)})).code,401);
 console.log('Wellness pairing scope, authenticated response, expiry, replay, and rules gate passed.');
+
+const fmt={toNyIsoDate:d=>d.toISOString().slice(0,10),wkFmt:new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'UTC'}),monShortFmt:new Intl.DateTimeFormat('en-US',{month:'short',timeZone:'UTC'}),monFullFmt:new Intl.DateTimeFormat('en-US',{month:'long',timeZone:'UTC'}),dateLblFmt:new Intl.DateTimeFormat('en-US',{day:'numeric',month:'short',timeZone:'UTC'}),timeLblFmt:new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'UTC'})};
+const b={id:'b1',memberKey:'alex',track:'STRENGTH',shareDashboard:true,status:'BOOKED',start:1730000000000,end:1730000600000};
+const events=wellnessEvents([b,{...b,id:'private',shareDashboard:false},{...b,id:'cancelled',status:'CANCELED'}],fmt,new Date(1729999999000));
+assert.equal(events.length,1);assert.equal(events[0].endMs,b.end);assert.equal(events[0].memberKey,'alex');assert.equal(events[0].title,'Well Every Day: Strength workout');
+console.log('Calendar explicitly shared booking filter passed.');

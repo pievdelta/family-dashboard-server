@@ -398,4 +398,4 @@ selection on a shared device is not individual authentication.
 Existing Firebase sign-ins continue to refresh normally. If an older app loses its
 refresh credentials, it must pair again: the device ID alone is no longer accepted
 as sign-in proof. Do not deploy the rules without testing existing apps first.
-This initial companion integration synchronizes completed sessions, not bookings.
+The companion synchronizes completed sessions and bookings. Only classes explicitly marked for Family Dashboard display join the existing calendar; cancelled, completed, missed, and private classes do not appear.

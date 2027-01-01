@@ -92,3 +92,35 @@ export function setupWellness(app, {db,auth,rules,householdId,projectId,rulesSou
     } catch {await dev.delete().catch(()=>{});return res.status(503).json({error:'Pairing failed; generate a new code'});}
   });
 }
+
+// Calendar receives only explicitly shared, still-booked classes for active members.
+// Titles are fixed by track; private history and other plan fields never enter the agenda.
+export function wellnessEvents(rows,fmt,now=new Date()) {
+  const titles={MINDFULNESS:'Meditation',TREADMILL:'Treadmill workout',MICROFORMER:'Microformer practice',STRENGTH:'Strength workout'};
+  const event=[];
+  for(const b of rows){
+    if(!b || b.shareDashboard!==true || b.status!=='BOOKED' || !ID.test(b.memberKey||'') || !titles[b.track] ||
+       !Number.isSafeInteger(b.start)||b.start<=0||!Number.isSafeInteger(b.end)||b.end<=b.start||b.end-b.start>180*60000||b.end<=now.getTime()||
+       b.start>now.getTime()+90*86400000)continue;
+    const start=new Date(b.start),iso=fmt.toNyIsoDate(start),wk=fmt.wkFmt.format(start).toUpperCase(),day=String(Number(iso.split('-')[2]));
+    event.push({title:'Well Every Day: '+titles[b.track],location:'',description:'',startMs:b.start,endMs:b.end,
+      isAllDay:false,sourceType:'wellness',isoDate:iso,monthHeader:fmt.monFullFmt.format(start).toUpperCase(),
+      dayBadge:wk+' '+day,shortDate:fmt.monShortFmt.format(start).toUpperCase()+' '+day+' ('+wk+')',
+      dateLabel:fmt.dateLblFmt.format(start),timeLabel:fmt.timeLblFmt.format(start),kind:'wellness',
+      taskId:String(b.memberKey)+':'+String(b.id),memberKey:b.memberKey});
+  }return event;
+}
+export function startWellnessCalendar(root,onError=()=>{}) {
+  const byMember=new Map(),subscriptions=new Map();
+  const stop=root.collection('wellnessMembers').onSnapshot(snap=>{
+    const active=new Set(snap.docs.filter(d=>d.data().active===true).map(d=>d.id));
+    for(const [id,unsub] of subscriptions)if(!active.has(id)){unsub();subscriptions.delete(id);byMember.delete(id);}
+    for(const id of active)if(!subscriptions.has(id)){
+      const unsub=root.collection('wellnessMembers').doc(id).collection('bookings').where('status','==','BOOKED').onSnapshot(data=>{
+        byMember.set(id,data.docs.map(d=>({...d.data(),id:d.id,memberKey:id})));
+      },()=>{byMember.delete(id);onError();});
+      subscriptions.set(id,unsub);
+    }
+  },()=>{for(const unsub of subscriptions.values())unsub();subscriptions.clear();byMember.clear();onError();});
+  return {rows:()=>[...byMember.values()].flat(),close:()=>{stop();for(const unsub of subscriptions.values())unsub();subscriptions.clear();byMember.clear();}};
+}
