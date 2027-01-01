@@ -27,7 +27,7 @@ service cloud.firestore {
       return d.track in ['TREADMILL','MICROFORMER','STRENGTH','MINDFULNESS']
         && d.energy in ['GENTLE','MODERATE','ENERGETIC']
         && d.equipment in ['BODYWEIGHT','DUMBBELLS']
-        && d.sound in ['SILENCE','WHITE_NOISE','SOFT_NOISE','DEEP_NOISE']
+        && d.sound in ['SILENCE','WHITE_NOISE','SOFT_NOISE','DEEP_NOISE','HZ_174','HZ_285','HZ_396','HZ_417','HZ_432','HZ_528','HZ_639','HZ_741','HZ_852','HZ_963']
         && d.practice in ['TIMER','BREATH_AWARENESS','BODY_SCAN','GRATITUDE']
         && d.voice is bool && d.minutes is int
         && ((d.track == 'MINDFULNESS' && d.minutes >= 1 && d.minutes <= 180)

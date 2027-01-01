@@ -40,6 +40,8 @@ try {
  await assertSucceeds(getDoc(doc(treadmill,base+'mira')));
  await assertFails(setDoc(doc(phone,base+'mira/sessions/session-a'),{...session,person:'fd:mira'}));
  await assertSucceeds(setDoc(doc(phone,base+'alex/sessions/session-a'),session));
+ for(const tone of ['HZ_174','HZ_285','HZ_396','HZ_417','HZ_432','HZ_528','HZ_639','HZ_741','HZ_852','HZ_963']) await assertSucceeds(setDoc(doc(phone,base+'alex/sessions/'+tone),{...session,id:tone,sound:tone}));
+ await assertFails(setDoc(doc(phone,base+'alex/sessions/bad-tone'),{...session,id:'bad-tone',sound:'HZ_999999'}));
  const snap=await assertSucceeds(getDoc(doc(treadmill,base+'alex/sessions/session-a')));
  assert.equal(snap.data().minutes,10);
  await assertSucceeds(getDocs(collection(treadmill,base+'alex/sessions')));
