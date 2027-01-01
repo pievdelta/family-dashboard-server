@@ -382,3 +382,20 @@ asks you to offer them its source code too.
 
 Airport names and locations in `data/airports.json` come from
 [OurAirports](https://ourairports.com/data/), which is in the public domain.
+
+### Well Every Day (experimental companion)
+The server can authorize the phone or treadmill edition against the same household
+Firebase project. In Setup → Well Every Day, publish the reviewed updated security
+rules, choose the app, select the family members allowed on that device, then generate
+a one-time connection code. Enter it and the local server address in the companion.
+No service account key is sent. The code is private; use the setup page directly on
+a trusted home network (prefer the server computer). The device exchanges a proof
+and encrypted pairing response, then uses Firebase Auth and Firestore over HTTPS.
+Remove the device from Paired devices to revoke access. The device can see the
+approved members' wellness history, not private dashboard documents. Individual
+selection on a shared device is not individual authentication.
+
+Existing Firebase sign-ins continue to refresh normally. If an older app loses its
+refresh credentials, it must pair again: the device ID alone is no longer accepted
+as sign-in proof. Do not deploy the rules without testing existing apps first.
+The companion synchronizes completed sessions and bookings. Only classes explicitly marked for Family Dashboard display join the existing calendar; cancelled, completed, missed, and private classes do not appear.
