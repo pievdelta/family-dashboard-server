@@ -29,6 +29,18 @@ export function setupWellness(app, {db,auth,rules,householdId,projectId,rulesSou
   let pending = null, issuing = false;
   const root = db?.collection('households').doc(householdId);
   const roster = () => cleanRoster(people?.() || []);
+  // Configuration edits restart the server. Retain records but revoke access if a
+  // previously authorized member is no longer in the household roster.
+  if (root && people) {
+    (async()=>{
+      const current=new Map(roster().map(p=>[p.id,p]));
+      for (const d of (await root.collection('wellnessMembers').get()).docs) {
+        const person=current.get(d.id);
+        if (!person) await d.ref.set({active:false},{merge:true});
+        else if (d.data().active!==false) await d.ref.set({...person,active:true},{merge:true});
+      }
+    })().catch(()=>{});
+  }
   const ready = async () => {
     if (!root || !auth || !rules) return false;
     try {
@@ -46,12 +58,13 @@ export function setupWellness(app, {db,auth,rules,householdId,projectId,rulesSou
   });
   app.post('/setup/wellness/code',homeOnly,form,async(req,res)=>{
     if (issuing) return res.status(409).send('A code is being created.');
+    issuing=true;
+    try {
     if (!await ready()) return res.status(409).send('Publish the current server rules first.');
     const pkg=String(req.body?.package||''), ids=[...new Set([req.body?.members||[]].flat().map(String))];
     const approved=roster().filter(p=>ids.includes(p.id));
     if (!WELLNESS_PACKAGES.has(pkg)||!ids.length||approved.length!==ids.length) return res.status(400).send('Pick a supported app and at least one family member.');
-    issuing=true; pending=null;
-    try {
+    pending=null;
       const firebase=await fetchConfig(pkg,String(req.body?.config||''));
       if (!firebase?.apiKey||firebase.projectId!==projectId||firebase.packageName!==pkg||!firebase.applicationId) return res.status(400).send('Firebase app configuration does not match this household and package.');
       const secret=crypto.randomBytes(32).toString('hex');
@@ -72,7 +85,7 @@ export function setupWellness(app, {db,auth,rules,householdId,projectId,rulesSou
     try {
       const current=roster();
       if (p.approved.some(x=>!current.some(y=>y.id===x.id))) return res.status(409).json({error:'Family roster changed; generate a new code'});
-      for(const person of p.approved) await root.collection('wellnessMembers').doc(person.id).set(person,{merge:true});
+      for(const person of p.approved) await root.collection('wellnessMembers').doc(person.id).set({...person,active:true},{merge:true});
       await dev.set({name:pkg.endsWith('.treadmill')?'Well Every Day treadmill':'Well Every Day phone',kind:pkg.endsWith('.treadmill')?'tv':'phone',integration:'wellness',members:p.approved.map(x=>x.id),pairedAt:now()});
       const token=await auth.createCustomToken(deviceId,{householdId,integration:'wellness'});
       return res.json(encryptPair(p.secret,p.pkg,{householdId,deviceId,token,firebase:p.firebase,members:p.approved}));

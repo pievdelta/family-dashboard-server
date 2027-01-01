@@ -20,7 +20,8 @@ service cloud.firestore {
         && request.auth.token.get('integration', '') == 'wellness'
         && get(device(hid)).data.get('integration', '') == 'wellness'
         && mid in get(device(hid)).data.members
-        && exists(/databases/$(database)/documents/households/$(hid)/wellnessMembers/$(mid));
+        && exists(/databases/$(database)/documents/households/$(hid)/wellnessMembers/$(mid))
+        && get(/databases/$(database)/documents/households/$(hid)/wellnessMembers/$(mid)).data.active == true;
     }
     function validPlan(d) {
       return d.track in ['TREADMILL','MICROFORMER','STRENGTH','MINDFULNESS']

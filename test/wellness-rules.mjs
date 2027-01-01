@@ -14,15 +14,15 @@ try {
      'households/family/devices/core':{name:'Core'},
      'households/family/devices/phone':{name:'Phone',integration:'wellness',members:['alex']},
      'households/family/devices/console':{name:'Console',integration:'wellness',members:['alex','mira']},
-     'households/family/wellnessMembers/alex':{id:'alex',name:'Alex'},
-     'households/family/wellnessMembers/mira':{id:'mira',name:'Mira'},
+     'households/family/wellnessMembers/alex':{id:'alex',name:'Alex',active:true},
+     'households/family/wellnessMembers/mira':{id:'mira',name:'Mira',active:true},
      'households/family/chores/example':{title:'Test'},
-     'households/another/wellnessMembers/alex':{id:'alex',name:'Other'},
+     'households/another/wellnessMembers/alex':{id:'alex',name:'Other',active:true},
    })) await setDoc(doc(db,p),d);
  });
  const core=env.authenticatedContext('core',{householdId:'family'}).firestore();
  const phone=env.authenticatedContext('phone',{householdId:'family',integration:'wellness'}).firestore();
- const console=env.authenticatedContext('console',{householdId:'family',integration:'wellness'}).firestore();
+ const treadmill=env.authenticatedContext('console',{householdId:'family',integration:'wellness'}).firestore();
  const wrong=env.authenticatedContext('phone',{householdId:'family'}).firestore();
  const anonymous=env.unauthenticatedContext().firestore();
  const base='households/family/wellnessMembers/';
@@ -37,15 +37,17 @@ try {
  await assertFails(getDoc(doc(core,base+'alex')));
  await assertSucceeds(getDoc(doc(phone,base+'alex')));
  await assertFails(getDoc(doc(phone,base+'mira')));
- await assertSucceeds(getDoc(doc(console,base+'mira')));
+ await assertSucceeds(getDoc(doc(treadmill,base+'mira')));
  await assertFails(setDoc(doc(phone,base+'mira/sessions/session-a'),{...session,person:'fd:mira'}));
  await assertSucceeds(setDoc(doc(phone,base+'alex/sessions/session-a'),session));
- const snap=await assertSucceeds(getDoc(doc(console,base+'alex/sessions/session-a')));
+ const snap=await assertSucceeds(getDoc(doc(treadmill,base+'alex/sessions/session-a')));
  assert.equal(snap.data().minutes,10);
- await assertSucceeds(getDocs(collection(console,base+'alex/sessions')));
- await assertFails(updateDoc(doc(console,base+'alex/sessions/session-a'),{minutes:99}));
- await assertFails(deleteDoc(doc(console,base+'alex/sessions/session-a')));
+ await assertSucceeds(getDocs(collection(treadmill,base+'alex/sessions')));
+ await assertFails(updateDoc(doc(treadmill,base+'alex/sessions/session-a'),{minutes:99}));
+ await assertFails(deleteDoc(doc(treadmill,base+'alex/sessions/session-a')));
  await assertFails(setDoc(doc(phone,base+'alex/sessions/invalid'),{...session,id:'invalid',minutes:999}));
+ await env.withSecurityRulesDisabled(async c=>updateDoc(doc(c.firestore(),base+'mira'),{active:false}));
+ await assertFails(getDoc(doc(treadmill,base+'mira')));
  await assertSucceeds(deleteDoc(doc(core,'households/family/devices/phone')));
  await assertFails(getDoc(doc(phone,base+'alex/sessions/session-a')));
  console.log('Live Firestore rules: scoped reads, valid create, immutable session, cross-household denial, revocation passed');
